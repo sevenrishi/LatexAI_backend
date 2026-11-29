@@ -36,13 +36,10 @@ const createGenerationSchema = z
     targetPageCount: z.number().int().min(1).max(3).optional().default(1),
     sourceGenerationId: z.string().uuid().optional(),
   })
-  .refine(
-    (data) => data.jobDescription || data.jobText || data.jobUrl || data.sourceGenerationId,
-    {
-      message: 'Either jobDescription, jobUrl, or sourceGenerationId must be provided.',
-      path: ['jobDescription'],
-    }
-  )
+  .refine((data) => data.jobDescription || data.jobText || data.jobUrl || data.sourceGenerationId, {
+    message: 'Either jobDescription, jobUrl, or sourceGenerationId must be provided.',
+    path: ['jobDescription'],
+  })
 
 /**
  * POST /generate
@@ -225,29 +222,144 @@ generateRouter.get(
   }
 )
 
+const tailoredBulletUpdateSchema = z.union([
+  z.string().transform((text) => ({
+    id: `b_${Math.random().toString(36).slice(2, 9)}`,
+    text,
+  })),
+  z.object({
+    id: z
+      .string()
+      .optional()
+      .default(() => `b_${Math.random().toString(36).slice(2, 9)}`),
+    sourceBulletId: z.string().optional(),
+    text: z.string(),
+    keywordsMatched: z.array(z.string()).optional(),
+  }),
+])
+
+const tailoredExperienceUpdateSchema = z
+  .object({
+    id: z
+      .string()
+      .optional()
+      .default(() => `exp_${Math.random().toString(36).slice(2, 9)}`),
+    company: z.string().optional(),
+    companyName: z.string().optional(),
+    title: z.string().optional(),
+    roleTitle: z.string().optional(),
+    location: z.string().optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().nullable().optional(),
+    period: z.string().optional(),
+    current: z.boolean().optional(),
+    bullets: z.array(tailoredBulletUpdateSchema).default([]),
+  })
+  .transform((val) => ({
+    id: val.id,
+    company: val.company || val.companyName || 'Company',
+    title: val.title || val.roleTitle || 'Role Title',
+    location: val.location || '',
+    startDate:
+      val.startDate || (val.period ? val.period.split(/[–-]/)[0]?.trim() : '2022-01') || '2022-01',
+    endDate: val.endDate || null,
+    current: val.current ?? false,
+    bullets: val.bullets.map((b, idx) => ({
+      id: b.id || `b_${idx}`,
+      sourceBulletId: b.sourceBulletId,
+      text: b.text,
+      keywordsMatched: b.keywordsMatched,
+    })),
+  }))
+
+const tailoredSkillItemSchema = z.union([
+  z.object({
+    id: z
+      .string()
+      .optional()
+      .default(() => `s_${Math.random().toString(36).slice(2, 9)}`),
+    name: z.string(),
+    category: z.string().optional().default('General'),
+    isHighlighted: z.boolean().optional().default(false),
+  }),
+  z.string().transform((name) => ({
+    id: `s_${Math.random().toString(36).slice(2, 9)}`,
+    name,
+    category: 'General',
+    isHighlighted: false,
+  })),
+])
+
+const tailoredSkillsUpdateSchema = z.union([
+  z.array(tailoredSkillItemSchema),
+  z.record(z.array(z.string())).transform((rec) => {
+    const list: Array<{ id: string; name: string; category: string; isHighlighted: boolean }> = []
+    for (const [category, names] of Object.entries(rec)) {
+      if (Array.isArray(names)) {
+        names.forEach((name, idx) => {
+          list.push({
+            id: `s_${category.toLowerCase().replace(/[^a-z0-9]/g, '_')}_${idx}`,
+            name,
+            category,
+            isHighlighted: false,
+          })
+        })
+      }
+    }
+    return list
+  }),
+])
+
+const tailoredProjectUpdateSchema = z
+  .object({
+    id: z
+      .string()
+      .optional()
+      .default(() => `proj_${Math.random().toString(36).slice(2, 9)}`),
+    title: z.string(),
+    role: z.string().optional(),
+    description: z.string().optional(),
+    technologies: z.string().optional(),
+    techStack: z.union([z.array(z.string()), z.string()]).optional(),
+    bullets: z.array(z.string()).optional(),
+    liveUrl: z.string().optional(),
+    repoUrl: z.string().optional(),
+  })
+  .transform((val) => {
+    let techStack: string[] = []
+    if (Array.isArray(val.techStack)) {
+      techStack = val.techStack
+    } else if (typeof val.techStack === 'string') {
+      techStack = val.techStack
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    } else if (val.technologies) {
+      techStack = val.technologies
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    }
+
+    let description = val.description || ''
+    if (!description && Array.isArray(val.bullets) && val.bullets.length > 0) {
+      description = val.bullets.join('. ')
+    }
+
+    return {
+      id: val.id,
+      title: val.title,
+      role: val.role || '',
+      description,
+      techStack,
+      liveUrl: val.liveUrl,
+      repoUrl: val.repoUrl,
+    }
+  })
+
 const updateTailoredContentSchema = z.object({
   summary: z.string().optional(),
-  experience: z
-    .array(
-      z.object({
-        id: z.string(),
-        company: z.string(),
-        title: z.string(),
-        location: z.string().optional(),
-        startDate: z.string(),
-        endDate: z.string().nullable().optional(),
-        current: z.boolean().optional(),
-        bullets: z.array(
-          z.object({
-            id: z.string(),
-            sourceBulletId: z.string().optional(),
-            text: z.string(),
-            keywordsMatched: z.array(z.string()).optional(),
-          })
-        ),
-      })
-    )
-    .optional(),
+  experience: z.array(tailoredExperienceUpdateSchema).optional(),
   education: z
     .array(
       z.object({
@@ -263,29 +375,8 @@ const updateTailoredContentSchema = z.object({
       })
     )
     .optional(),
-  skills: z
-    .array(
-      z.object({
-        id: z.string(),
-        name: z.string(),
-        category: z.string(),
-        isHighlighted: z.boolean().optional(),
-      })
-    )
-    .optional(),
-  projects: z
-    .array(
-      z.object({
-        id: z.string(),
-        title: z.string(),
-        role: z.string().optional(),
-        description: z.string(),
-        techStack: z.array(z.string()).optional(),
-        liveUrl: z.string().optional(),
-        repoUrl: z.string().optional(),
-      })
-    )
-    .optional(),
+  skills: tailoredSkillsUpdateSchema.optional(),
+  projects: z.array(tailoredProjectUpdateSchema).optional(),
 })
 
 /**
@@ -345,14 +436,10 @@ generateRouter.post(
   requireAuth,
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const result = await GenerationService.resetTailoredContent(
-        req.user!.id,
-        req.params.id!
-      )
+      const result = await GenerationService.resetTailoredContent(req.user!.id, req.params.id!)
       return ok(res, result)
     } catch (err) {
       return next(err)
     }
   }
 )
-
