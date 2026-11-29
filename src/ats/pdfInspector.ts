@@ -1,9 +1,11 @@
 /**
  * PDF Text Inspection & ATS Parseability Auditor
- * Complies with task BE-5.06.
+ * Complies with task BE-5.06 with real-world enterprise ATS parsing standards.
  *
  * Uses `pdf-parse` to extract text from compiled or uploaded PDFs
- * and audits text extractability, essential sections, and font integrity.
+ * and audits text extractability, essential & supporting sections,
+ * contact detail detection, and recruiter content quality (quantified metrics,
+ * action verbs, passive voice avoidance).
  */
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -18,6 +20,18 @@ export interface PdfInspectionIssue {
   deduction: number
 }
 
+export interface ContentQualityAnalysis {
+  metricsCount: number
+  metricsExamples: string[]
+  actionVerbsCount: number
+  actionVerbsDetected: string[]
+  weakPhrasesCount: number
+  weakPhrasesDetected: string[]
+  estimatedBulletCount: number
+  averageWordsPerBullet: number
+  chronologicalDatesCount: number
+}
+
 export interface PdfInspectionResult {
   textExtractable: boolean
   rawText: string
@@ -30,25 +44,401 @@ export interface PdfInspectionResult {
     hasEmail: boolean
     hasPhone: boolean
     hasLinks: boolean
+    hasLocation?: boolean
+    hasLinkedIn?: boolean
+    hasGitHub?: boolean
   }
+  contentAnalysis?: ContentQualityAnalysis
   issues: PdfInspectionIssue[]
   score: number // 0-100 format & parseability score
 }
 
+/**
+ * Standard section taxonomies used by enterprise ATS systems (Workday, Greenhouse, Taleo, Lever, iCIMS).
+ */
 const ESSENTIAL_SECTIONS = [
-  { name: 'Summary', patterns: [/\b(summary|profile|about|professional summary)\b/i] },
-  { name: 'Experience', patterns: [/\b(experience|work experience|employment|work history)\b/i] },
-  { name: 'Education', patterns: [/\b(education|academic|academics|degree|university)\b/i] },
-  { name: 'Skills', patterns: [/\b(skills|technical skills|technologies|competencies)\b/i] },
+  {
+    name: 'Summary',
+    importance: 'essential' as const,
+    patterns: [
+      /\b(professional\s+summary|executive\s+summary|summary|profile|about(?:\s+me)?|career\s+objective|objective|highlights)\b/i,
+    ],
+  },
+  {
+    name: 'Experience',
+    importance: 'essential' as const,
+    patterns: [
+      /\b(work\s+experience|professional\s+experience|experience|employment(?:\s+history)?|work\s+history|career\s+history|relevant\s+experience)\b/i,
+    ],
+  },
+  {
+    name: 'Education',
+    importance: 'essential' as const,
+    patterns: [
+      /\b(education|academic\s+background|academic\s+history|academics|degree|university|qualifications)\b/i,
+    ],
+  },
+  {
+    name: 'Skills',
+    importance: 'essential' as const,
+    patterns: [
+      /\b(technical\s+skills|core\s+competencies|technologies|skills|competencies|areas\s+of\s+expertise|technical\s+proficiencies|tools\s+&\s+technologies)\b/i,
+    ],
+  },
 ]
 
 const OPTIONAL_SECTIONS = [
-  { name: 'Projects', patterns: [/\b(projects|technical projects|personal projects)\b/i] },
-  { name: 'Certifications', patterns: [/\b(certifications|certificates|licenses)\b/i] },
+  {
+    name: 'Projects',
+    importance: 'optional' as const,
+    patterns: [
+      /\b(projects|technical\s+projects|personal\s+projects|selected\s+projects|key\s+projects|academic\s+projects)\b/i,
+    ],
+  },
+  {
+    name: 'Certifications',
+    importance: 'optional' as const,
+    patterns: [
+      /\b(certifications|certificates|licenses(?:\s+&\s+certifications)?|credentials|accreditations)\b/i,
+    ],
+  },
 ]
 
 /**
- * Extracts and audits text from a compiled PDF buffer (BE-5.06).
+ * High-impact recruiter action verbs (Google XYZ & Amazon STAR resume frameworks).
+ */
+const POWER_ACTION_VERBS = [
+  'accelerate',
+  'accelerated',
+  'accelerating',
+  'achieve',
+  'achieved',
+  'achieving',
+  'administer',
+  'administered',
+  'advise',
+  'advised',
+  'analyze',
+  'analyzed',
+  'analyzing',
+  'architect',
+  'architected',
+  'architecting',
+  'automate',
+  'automated',
+  'automating',
+  'build',
+  'building',
+  'built',
+  'builds',
+  'centralize',
+  'centralized',
+  'champion',
+  'championed',
+  'championing',
+  'coach',
+  'coached',
+  'collaborate',
+  'collaborated',
+  'collaborating',
+  'conceive',
+  'conceived',
+  'consolidate',
+  'consolidated',
+  'construct',
+  'constructed',
+  'constructing',
+  'convert',
+  'converted',
+  'converting',
+  'coordinate',
+  'coordinated',
+  'coordinating',
+  'create',
+  'created',
+  'creating',
+  'cut',
+  'decrease',
+  'decreased',
+  'decreasing',
+  'deliver',
+  'delivered',
+  'delivering',
+  'deploy',
+  'deployed',
+  'deploying',
+  'design',
+  'designed',
+  'designing',
+  'develop',
+  'developed',
+  'developing',
+  'devise',
+  'devised',
+  'diminish',
+  'diminished',
+  'direct',
+  'directed',
+  'directing',
+  'double',
+  'doubled',
+  'drive',
+  'driving',
+  'drove',
+  'eliminate',
+  'eliminated',
+  'eliminating',
+  'enable',
+  'enabled',
+  'enabling',
+  'enact',
+  'enacted',
+  'engineer',
+  'engineered',
+  'engineering',
+  'enhance',
+  'enhanced',
+  'enhancing',
+  'establish',
+  'established',
+  'establishing',
+  'evaluate',
+  'evaluated',
+  'evaluating',
+  'execute',
+  'executed',
+  'executing',
+  'expand',
+  'expanded',
+  'expanding',
+  'expedite',
+  'expedited',
+  'facilitate',
+  'facilitated',
+  'formulate',
+  'formulated',
+  'foster',
+  'fostered',
+  'generate',
+  'generated',
+  'generating',
+  'govern',
+  'governed',
+  'guide',
+  'guided',
+  'guiding',
+  'halve',
+  'halved',
+  'head',
+  'headed',
+  'heading',
+  'identify',
+  'identified',
+  'identifying',
+  'implement',
+  'implemented',
+  'implementing',
+  'improve',
+  'improved',
+  'improving',
+  'increase',
+  'increased',
+  'increasing',
+  'initiate',
+  'initiated',
+  'initiating',
+  'innovate',
+  'innovated',
+  'innovating',
+  'install',
+  'installed',
+  'institute',
+  'instituted',
+  'integrate',
+  'integrated',
+  'integrating',
+  'introduce',
+  'introduced',
+  'introducing',
+  'invent',
+  'invented',
+  'launch',
+  'launched',
+  'launching',
+  'lead',
+  'leading',
+  'leads',
+  'led',
+  'leverage',
+  'leveraged',
+  'leveraging',
+  'maintain',
+  'maintained',
+  'maintaining',
+  'manage',
+  'managed',
+  'managing',
+  'maximize',
+  'maximized',
+  'maximizing',
+  'mentor',
+  'mentored',
+  'mentoring',
+  'migrate',
+  'migrated',
+  'migrating',
+  'minimize',
+  'minimized',
+  'minimizing',
+  'modernize',
+  'modernized',
+  'modernizing',
+  'negotiate',
+  'negotiated',
+  'optimize',
+  'optimized',
+  'optimizing',
+  'orchestrate',
+  'orchestrated',
+  'orchestrating',
+  'organize',
+  'organized',
+  'overhaul',
+  'overhauled',
+  'overhauling',
+  'oversee',
+  'oversaw',
+  'overseeing',
+  'partner',
+  'partnered',
+  'partnering',
+  'pioneer',
+  'pioneered',
+  'pioneering',
+  'plan',
+  'planned',
+  'planning',
+  'produce',
+  'produced',
+  'producing',
+  'program',
+  'programmed',
+  'programming',
+  'promote',
+  'promoted',
+  'publish',
+  'published',
+  'raise',
+  'raised',
+  're-architect',
+  're-architected',
+  'rearchitected',
+  'rebuild',
+  'rebuilt',
+  'rebuilding',
+  'reduce',
+  'reduced',
+  'reducing',
+  'refine',
+  'refined',
+  'refining',
+  'refactor',
+  'refactored',
+  'refactoring',
+  'remodel',
+  'remodeled',
+  'reorganize',
+  'reorganized',
+  'replace',
+  'replaced',
+  'resolve',
+  'resolved',
+  'resolving',
+  'restructure',
+  'restructured',
+  'revamp',
+  'revamped',
+  'revamping',
+  'revitalize',
+  'revitalized',
+  'save',
+  'saved',
+  'saving',
+  'scale',
+  'scaled',
+  'scaling',
+  'secure',
+  'secured',
+  'securing',
+  'simplify',
+  'simplified',
+  'simplifying',
+  'slash',
+  'slashed',
+  'solicit',
+  'solicited',
+  'solve',
+  'solved',
+  'solving',
+  'spearhead',
+  'spearheaded',
+  'spearheading',
+  'standardize',
+  'standardized',
+  'standardizing',
+  'steer',
+  'steered',
+  'streamline',
+  'streamlined',
+  'streamlining',
+  'strengthen',
+  'strengthened',
+  'strengthening',
+  'structure',
+  'structured',
+  'supervise',
+  'supervised',
+  'surpass',
+  'surpassed',
+  'train',
+  'trained',
+  'training',
+  'transform',
+  'transformed',
+  'transforming',
+  'triple',
+  'tripled',
+  'unify',
+  'unified',
+  'upgrade',
+  'upgraded',
+  'upgrading',
+  'validate',
+  'validated',
+  'validating',
+  'yield',
+  'yielded',
+  'yielding',
+]
+
+/**
+ * Weak, passive or filler phrases that degrade recruiter evaluation scores.
+ */
+const WEAK_PASSIVE_PHRASES = [
+  'responsible for',
+  'duties included',
+  'worked on',
+  'assisted in',
+  'helped with',
+  'helped to',
+  'tasked with',
+  'participated in',
+  'involved with',
+  'familiar with',
+]
+
+/**
+ * Extracts and audits text from a compiled PDF buffer (BE-5.06) with enterprise ATS checks.
  */
 export async function inspectPdfText(pdfBuffer: Buffer): Promise<PdfInspectionResult> {
   const issues: PdfInspectionIssue[] = []
@@ -120,14 +510,14 @@ export async function inspectPdfText(pdfBuffer: Buffer): Promise<PdfInspectionRe
     issues.push({
       code: 'SCANNED_OR_FLATTENED_PDF',
       severity: 'error',
-      message: 'Very little or no selectable text detected. ATS scanners cannot read scanned, image-only, or flattened vector resumes.',
+      message:
+        'Very little or no selectable text detected. ATS scanners cannot read scanned, image-only, or flattened vector resumes.',
       deduction: 60,
     })
   }
 
   // 2. Garbled Font Encoding Check
   if (characterCount > 50) {
-    // Non-printable control characters (excluding newline/tab/carriage return)
     let controlChars = 0
     for (let i = 0; i < extractedRaw.length; i++) {
       const code = extractedRaw.charCodeAt(i)
@@ -141,7 +531,8 @@ export async function inspectPdfText(pdfBuffer: Buffer): Promise<PdfInspectionRe
       issues.push({
         code: 'GARBLED_FONT_ENCODING',
         severity: 'error',
-        message: 'High density of unprintable or corrupted characters detected. Ensure LaTeX font packages embed standard Type-1 or TrueType unicode fonts.',
+        message:
+          'High density of unprintable or corrupted characters detected. Ensure LaTeX font packages embed standard Type-1 or TrueType unicode fonts.',
         deduction: 25,
       })
     }
@@ -151,10 +542,16 @@ export async function inspectPdfText(pdfBuffer: Buffer): Promise<PdfInspectionRe
   const emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/
   const phoneRegex = /(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{2,4}\)?[-.\s]?)?\d{3}[-.\s]?\d{4}/
   const linkRegex = /(?:https?:\/\/|www\.|linkedin\.com|github\.com)/i
+  const linkedinRegex = /(?:linkedin\.com\/in\/[\w-]+|linkedin\.com\/[\w-]+)/i
+  const githubRegex = /(?:github\.com\/[\w-]+)/i
+  const locationRegex = /\b[A-Z][a-zA-Z\s]+,\s*(?:[A-Z]{2}|[A-Z][a-zA-Z]+)\b|\bRemote\b/i
 
   const hasEmail = emailRegex.test(extractedRaw)
   const hasPhone = phoneRegex.test(extractedRaw)
   const hasLinks = linkRegex.test(extractedRaw)
+  const hasLinkedIn = linkedinRegex.test(extractedRaw)
+  const hasGitHub = githubRegex.test(extractedRaw)
+  const hasLocation = locationRegex.test(extractedRaw)
 
   if (!hasEmail) {
     deductionSum += 10
@@ -176,7 +573,16 @@ export async function inspectPdfText(pdfBuffer: Buffer): Promise<PdfInspectionRe
     })
   }
 
-  // 4. Section Presence Checks
+  if (!hasLinkedIn && !hasGitHub && !hasLinks) {
+    issues.push({
+      code: 'NO_ONLINE_PRESENCE',
+      severity: 'info',
+      message: 'No LinkedIn or GitHub/portfolio links detected in resume contact header.',
+      deduction: 0,
+    })
+  }
+
+  // 4. Section Presence Checks (Essential & Optional)
   const detectedSections: string[] = []
   const missingSections: string[] = []
 
@@ -224,6 +630,73 @@ export async function inspectPdfText(pdfBuffer: Buffer): Promise<PdfInspectionRe
     })
   }
 
+  // 6. Recruiter Impact & Content Quality Analysis
+  // Quantification check (percentages, currency, multipliers, scale)
+  const metricRegex =
+    /(?:\b\d+(?:\.\d+)?%|\$\d+(?:,\d+)*(?:\.\d+)?[kKmMbB]?|\b\d+x\b|\b\d+(?:,\d+)*(?:\+)?\s*(?:users|clients|customers|requests|queries|nodes|clusters|services|qps|rps|tps|ms|seconds|hours|minutes|engineers|developers|members|teams|projects)\b)/gi
+  const metricMatches = normalized.match(metricRegex) || []
+  const metricsCount = metricMatches.length
+  const metricsExamples = Array.from(new Set(metricMatches)).slice(0, 5)
+
+  if (metricsCount === 0 && textExtractable) {
+    issues.push({
+      code: 'LACK_OF_METRICS',
+      severity: 'info',
+      message:
+        'No quantified business impact metrics (%, $, scale, performance numbers) detected. Quantified accomplishments significantly boost candidate ranking.',
+      deduction: 0,
+    })
+  }
+
+  // Action verbs check
+  const lowerNormalized = normalized.toLowerCase()
+  const detectedVerbs = new Set<string>()
+  for (const verb of POWER_ACTION_VERBS) {
+    const verbRegex = new RegExp(`\\b${verb}\\b`, 'i')
+    if (verbRegex.test(lowerNormalized)) {
+      detectedVerbs.add(verb)
+    }
+  }
+
+  // Passive / weak voice check
+  const detectedWeakPhrases: string[] = []
+  for (const weak of WEAK_PASSIVE_PHRASES) {
+    if (lowerNormalized.includes(weak)) {
+      detectedWeakPhrases.push(weak)
+    }
+  }
+
+  if (detectedWeakPhrases.length > 0) {
+    issues.push({
+      code: 'PASSIVE_PHRASING_DETECTED',
+      severity: 'info',
+      message: `Detected weak or passive phrases (${detectedWeakPhrases
+        .slice(0, 3)
+        .map((w) => `"${w}"`)
+        .join(
+          ', '
+        )}). Replace with strong action verbs (e.g. "Architected", "Engineered", "Optimized").`,
+      deduction: 0,
+    })
+  }
+
+  // Bullet point estimation & length analysis
+  const rawLines = extractedRaw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+  const bulletLines = rawLines.filter((line) => /^[-*•·▪◦‣]|\d+\.\s/.test(line))
+  const estimatedBulletCount = bulletLines.length || Math.max(1, Math.round(rawLines.length * 0.4))
+  const totalBulletWords = bulletLines.reduce((acc, l) => acc + l.split(/\s+/).length, 0)
+  const averageWordsPerBullet =
+    bulletLines.length > 0 ? Math.round(totalBulletWords / bulletLines.length) : 0
+
+  // Date chronological consistency check
+  const dateRegex =
+    /\b(?:19|20)\d{2}\s*[-–—]\s*(?:(?:19|20)\d{2}|Present|Current)\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(?:19|20)\d{2}\b/gi
+  const dateMatches = normalized.match(dateRegex) || []
+  const chronologicalDatesCount = dateMatches.length
+
   const score = Math.max(0, Math.min(100, 100 - deductionSum))
 
   return {
@@ -233,11 +706,25 @@ export async function inspectPdfText(pdfBuffer: Buffer): Promise<PdfInspectionRe
     wordCount,
     characterCount,
     detectedSections,
-    missingSections,
+    missingSections: missingSections.filter((s) => !detectedSections.includes(s)),
     contactInfoDetected: {
       hasEmail,
       hasPhone,
       hasLinks,
+      hasLocation,
+      hasLinkedIn,
+      hasGitHub,
+    },
+    contentAnalysis: {
+      metricsCount,
+      metricsExamples,
+      actionVerbsCount: detectedVerbs.size,
+      actionVerbsDetected: Array.from(detectedVerbs).slice(0, 12),
+      weakPhrasesCount: detectedWeakPhrases.length,
+      weakPhrasesDetected: detectedWeakPhrases,
+      estimatedBulletCount,
+      averageWordsPerBullet,
+      chronologicalDatesCount,
     },
     issues,
     score,

@@ -288,4 +288,90 @@ describe('Weighted ATS Scoring Formula & Empty Keywords Handling (BE-5.03, BE-5.
     expect(scoreResult.formatChecks.score).toBeLessThan(70)
     expect(scoreResult.score).toBeLessThan(95)
   })
+
+  it('evaluates content quality, metrics quantification, and power action verbs', () => {
+    const quantifiedResume = `
+Alex Rivera alex@example.com linkedin.com/in/alexrivera
+Professional Summary: Staff Software Engineer specializing in distributed architectures.
+Work Experience:
+- Architected cloud data pipeline cutting latency by 45% and saving $120k annually.
+- Spearheaded migration of 15 microservices to Kubernetes serving 2M+ daily active users.
+- Optimized PostgreSQL database queries, reducing p99 response time from 250ms to 40ms.
+Education: BS Computer Science.
+Technical Skills: Go, TypeScript, PostgreSQL, Kubernetes, Kafka, Docker.
+`
+    const scoreResult = calculateAtsScore({
+      resumeText: quantifiedResume,
+      keywords: {
+        requiredSkills: ['Go', 'TypeScript', 'Kubernetes'],
+      },
+    })
+
+    expect(scoreResult.contentChecks).toBeDefined()
+    expect(scoreResult.contentChecks!.metricsCount).toBeGreaterThanOrEqual(3)
+    expect(scoreResult.contentChecks!.actionVerbsCount).toBeGreaterThanOrEqual(3)
+    expect(scoreResult.contentChecks!.score).toBeGreaterThanOrEqual(85)
+    expect(scoreResult.breakdown.contentScore).toBeGreaterThanOrEqual(85)
+  })
+})
+
+describe('Enterprise ATS Standards & Advanced Checks', () => {
+  it('detects hidden/white text as severe ATS violation', () => {
+    const maliciousLatex = `
+\\documentclass{article}
+\\begin{document}
+\\section{Experience}
+Software Engineer at TechCorp.
+\\textcolor{white}{python java aws kubernetes docker machine learning react}
+\\end{document}
+`
+    const check = checkLatexStructure(maliciousLatex)
+    expect(check.passed).toBe(false)
+    expect(check.hasHiddenText).toBe(true)
+    expect(check.issues.some((i) => i.code === 'HIDDEN_WHITE_TEXT')).toBe(true)
+    expect(check.score).toBeLessThanOrEqual(75)
+  })
+
+  it('detects tiny fonts and extremely narrow margins', () => {
+    const crampedLatex = `
+\\documentclass[10pt]{article}
+\\usepackage[margin=0.2in]{geometry}
+\\begin{document}
+{\\tiny This text is sub-8pt font}
+\\end{document}
+`
+    const check = checkLatexStructure(crampedLatex)
+    expect(check.hasTinyFont).toBe(true)
+    expect(check.hasNarrowMargins).toBe(true)
+    expect(check.issues.some((i) => i.code === 'UNUSUALLY_TINY_FONT')).toBe(true)
+    expect(check.issues.some((i) => i.code === 'EXCESSIVELY_NARROW_MARGINS')).toBe(true)
+  })
+
+  it('matches hyphenated and compound variants in tech terminology', () => {
+    const text = 'Developed micro-services using front-end components and full-stack testing.'
+    const matchMicro = matchTermInText(text, 'microservices')
+    expect(matchMicro.matched).toBe(true)
+
+    const matchFront = matchTermInText(text, 'frontend')
+    expect(matchFront.matched).toBe(true)
+
+    const matchFull = matchTermInText(text, 'fullstack')
+    expect(matchFull.matched).toBe(true)
+  })
+
+  it('flags keyword stuffing when a keyword is unnaturally repeated', () => {
+    const stuffedText =
+      'Python Python Python developer writing Python with Python scripts in Python and Python Python.'
+    const match = matchTermInText(stuffedText, 'Python')
+    expect(match.matched).toBe(true)
+    expect(match.count).toBeGreaterThan(7)
+    expect(match.isStuffed).toBe(true)
+  })
+
+  it('extracts content quality metrics from PDF inspector', async () => {
+    const inspection = await inspectPdfText(SAMPLE_VALID_PDF)
+    expect(inspection.contentAnalysis).toBeDefined()
+    expect(inspection.contentAnalysis!.actionVerbsCount).toBeGreaterThanOrEqual(1)
+    expect(Array.isArray(inspection.contentAnalysis!.actionVerbsDetected)).toBe(true)
+  })
 })
