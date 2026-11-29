@@ -226,6 +226,8 @@ const tailoredBulletUpdateSchema = z.union([
   z.string().transform((text) => ({
     id: `b_${Math.random().toString(36).slice(2, 9)}`,
     text,
+    sourceBulletId: undefined as string | undefined,
+    keywordsMatched: undefined as string[] | undefined,
   })),
   z.object({
     id: z
@@ -292,7 +294,7 @@ const tailoredSkillItemSchema = z.union([
 
 const tailoredSkillsUpdateSchema = z.union([
   z.array(tailoredSkillItemSchema),
-  z.record(z.array(z.string())).transform((rec) => {
+  z.record(z.string(), z.array(z.string())).transform((rec) => {
     const list: Array<{ id: string; name: string; category: string; isHighlighted: boolean }> = []
     for (const [category, names] of Object.entries(rec)) {
       if (Array.isArray(names)) {
