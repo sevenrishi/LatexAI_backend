@@ -44,7 +44,6 @@ export const DEFAULT_SWE_LATEX_CODE = `\\documentclass[letterpaper,10pt]{article
 \\urlstyle{same}
 
 \\raggedbottom
-\\raggedright
 \\setlength{\\tabcolsep}{0in}
 
 % Sections formatting
@@ -61,7 +60,7 @@ export const DEFAULT_SWE_LATEX_CODE = `\\documentclass[letterpaper,10pt]{article
 
 \\newcommand{\\resumeSubheading}[4]{
   \\vspace{-2pt}\\item
-  \\begin{tabular*}{0.97\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
+  \\begin{tabular*}{\\textwidth}[t]{l@{\\extracolsep{\\fill}}r}
     \\textbf{#1} & #2 \\\\
     \\textit{\\small#3} & \\textit{\\small #4} \\\\
   \\end{tabular*}\\vspace{-7pt}
@@ -69,7 +68,7 @@ export const DEFAULT_SWE_LATEX_CODE = `\\documentclass[letterpaper,10pt]{article
 
 \\newcommand{\\resumeProjectHeading}[2]{
   \\item
-  \\begin{tabular*}{0.97\\textwidth}{l@{\\extracolsep{\\fill}}r}
+  \\begin{tabular*}{\\textwidth}{l@{\\extracolsep{\\fill}}r}
     #1 & #2 \\\\
   \\end{tabular*}\\vspace{-7pt}
 }

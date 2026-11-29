@@ -106,16 +106,46 @@ export function renderExperienceBlock(items: ExperienceItem[]): string {
   for (const item of items) {
     const company = escapeLatex(item.company || '')
     const dateRange = formatDateRange(item.startDate, item.endDate, item.current)
-    const title = escapeLatex(item.title || '')
-    const location = escapeLatex(item.location || '')
+    let title = escapeLatex(item.title || '')
+    let location = escapeLatex(item.location || '')
+    let bullets = item.bullets || []
+
+    // If title was inadvertently set to company name during import, recover role from first bullet
+    if (title && company && title.toLowerCase() === company.toLowerCase() && bullets.length > 0) {
+      const firstText = typeof bullets[0] === 'string' ? bullets[0] : bullets[0]?.text || ''
+      if (
+        /engineer|developer|consultant|intern|lead|manager|analyst|trainee|architect|specialist/i.test(
+          firstText
+        ) ||
+        firstText.includes('--')
+      ) {
+        const split = firstText.split(
+          /\s*--\s*|\s*,\s*(?=[A-Z][a-zA-Z\s]+(?:India|USA|Remote|UK|\b[A-Z]{2}\b))/
+        )
+        if (split.length >= 2) {
+          title = escapeLatex(
+            split
+              .slice(0, split.length - 1)
+              .join(' - ')
+              .trim()
+          )
+          if (!location) {
+            location = escapeLatex(split[split.length - 1]!.trim())
+          }
+        } else {
+          title = escapeLatex(firstText.trim())
+        }
+        bullets = bullets.slice(1)
+      }
+    }
 
     lines.push(`    \\resumeSubheading`)
     lines.push(`      {${company}}{${dateRange}}`)
     lines.push(`      {${title}}{${location}}`)
 
-    if (item.bullets && item.bullets.length > 0) {
+    if (bullets && bullets.length > 0) {
       lines.push('      \\resumeItemListStart')
-      for (const bullet of item.bullets) {
+      for (const bullet of bullets) {
         const text = typeof bullet === 'string' ? bullet : bullet.text
         if (text && text.trim().length > 0) {
           lines.push(`        \\resumeItem{${escapeLatex(text)}}`)
