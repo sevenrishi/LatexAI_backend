@@ -34,8 +34,10 @@ describe('Template Rendering & Data Adapter (BE-3.15 - BE-3.18)', () => {
       expect(output).toContain('\\href{tel:+15550199}{+1-555-0199}')
       expect(output).toContain('Seattle, WA')
       expect(output).toContain('\\href{https://johndoe.dev}{johndoe.dev}')
-      expect(output).toContain('\\href{https://linkedin.com/in/johndoe}{LinkedIn}')
-      expect(output).toContain('\\href{https://github.com/johndoe}{GitHub}')
+      expect(output).toContain(
+        '\\href{https://www.linkedin.com/in/johndoe}{linkedin.com/in/johndoe}'
+      )
+      expect(output).toContain('\\href{https://github.com/johndoe}{github.com/johndoe}')
     })
 
     it('renderExperienceBlock renders jobs and escaped bullet points', () => {
@@ -85,8 +87,8 @@ describe('Template Rendering & Data Adapter (BE-3.15 - BE-3.18)', () => {
       ])
 
       expect(output).toContain('\\section{Technical Skills}')
-      expect(output).toContain('\\textbf{Languages}{: TypeScript, Go}')
-      expect(output).toContain('\\textbf{Databases}{: PostgreSQL}')
+      expect(output).toContain('\\textbf{Languages:} TypeScript, Go')
+      expect(output).toContain('\\textbf{Databases:} PostgreSQL')
     })
 
     it('renderProjectsBlock formats project headings and links', () => {
@@ -123,7 +125,7 @@ describe('Template Rendering & Data Adapter (BE-3.15 - BE-3.18)', () => {
 
     it('renderSummaryBlock formats summary with section header', () => {
       const output = renderSummaryBlock('Dedicated staff engineer with 10 years experience.')
-      expect(output).toContain('\\section{Summary}')
+      expect(output).toContain('\\section{Professional Summary}')
       expect(output).toContain('Dedicated staff engineer with 10 years experience.')
     })
   })

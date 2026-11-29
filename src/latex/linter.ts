@@ -24,7 +24,8 @@ const FORBIDDEN_PATTERNS: Array<{ regex: RegExp; rule: string; description: stri
     description: 'LaTeX3 shell command execution is strictly prohibited.',
   },
   {
-    regex: /\\input\s*[\s{]/i,
+    // Prohibit arbitrary \input, while permitting standard pdfTeX ATS mapping (\input{glyphtounicode})
+    regex: /\\input\s*(?!\{\s*glyphtounicode(?:\.tex)?\s*\})[\s{]/i,
     rule: 'FORBIDDEN_INPUT',
     description: 'Arbitrary file inclusion via \\input is prohibited.',
   },
