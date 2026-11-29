@@ -96,7 +96,16 @@ export const resumeImportSchema = z.object({
       linkedin: z.string().optional().default(''),
       github: z.string().optional().default(''),
     })
-    .default({}),
+    .default({
+      fullName: '',
+      headline: '',
+      email: '',
+      phone: '',
+      location: '',
+      website: '',
+      linkedin: '',
+      github: '',
+    }),
   summary: z.string().optional().default(''),
   experience: z
     .array(

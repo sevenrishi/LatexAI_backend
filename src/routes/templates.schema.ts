@@ -31,6 +31,6 @@ export const duplicateTemplateSchema = z.object({
 })
 
 export const previewTemplateSchema = z.object({
-  profileData: z.record(z.unknown()).optional(),
+  profileData: z.record(z.string(), z.unknown()).optional(),
   latexOverride: z.string().max(2_000_000).optional(),
 })

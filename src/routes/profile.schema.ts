@@ -145,6 +145,6 @@ export const confirmImportSchema = z.object({
       projects: z.boolean().optional(),
     })
     .optional(),
-  selectedData: z.record(z.any()).optional(),
-  overrides: z.record(z.any()).optional(),
+  selectedData: z.record(z.string(), z.any()).optional(),
+  overrides: z.record(z.string(), z.any()).optional(),
 })
