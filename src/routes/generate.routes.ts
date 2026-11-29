@@ -445,3 +445,33 @@ generateRouter.post(
     }
   }
 )
+
+const refineGenerationSchema = z.object({
+  prompt: z
+    .string()
+    .min(2, 'Please provide an instruction prompt for the AI.')
+    .max(1000, 'Prompt instruction must be under 1000 characters.'),
+})
+
+/**
+ * POST /generate/:id/refine
+ * Refines the tailored resume using custom user AI prompt instructions.
+ */
+generateRouter.post(
+  '/:id/refine',
+  requireAuth,
+  generateLimiter,
+  validate({ body: refineGenerationSchema }),
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const result = await GenerationService.refineWithAi(
+        req.user!.id,
+        req.params.id!,
+        req.body.prompt
+      )
+      return ok(res, result)
+    } catch (err) {
+      return next(err)
+    }
+  }
+)

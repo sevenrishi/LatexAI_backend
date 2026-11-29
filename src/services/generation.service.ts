@@ -21,6 +21,8 @@ import {
 import {
   TAILOR_V1_SYSTEM_PROMPT,
   buildTailorPrompt,
+  buildRefinePrompt,
+  heuristicPromptModifier,
   tailoredContentSchema,
   heuristicTailorer,
   type TailoredContent,
@@ -1013,6 +1015,101 @@ export class GenerationService {
         original_tailored_content: originalContent,
       },
     })
+
+    return this.getGenerationDetail(userId, generationId)
+  }
+
+  /**
+   * Refines resume tailored content based on custom user AI prompt instructions.
+   */
+  static async refineWithAi(
+    userId: string,
+    generationId: string,
+    prompt: string
+  ): Promise<GenerationRecord> {
+    const gen = await this.getGenerationById(userId, generationId)
+    if (['extracting', 'tailoring', 'compiling'].includes(gen.status)) {
+      throw AppError.badRequest(
+        `Cannot refine resume while generation is in progress (${gen.status}).`,
+        null,
+        'GENERATION_IN_PROGRESS'
+      )
+    }
+
+    const candidateProfile = await ProfileService.getFullProfile(userId)
+    const sanitizedProfile = buildSanitizedProfile(candidateProfile)
+    const currentTailored = (gen.tailored_content || {}) as TailoredContent
+    const requirements = (gen.extracted_keywords || {}) as JobRequirements
+
+    let refinedTailored: TailoredContent
+    if (isAIConfigured()) {
+      try {
+        const refineResult = await runJson({
+          systemPrompt: TAILOR_V1_SYSTEM_PROMPT,
+          userPrompt: buildRefinePrompt(sanitizedProfile, requirements, currentTailored, prompt),
+          schema: tailoredContentSchema,
+        })
+
+        refinedTailored = tailoredContentSchema.parse(refineResult.data)
+        await this.logAiUsage(
+          userId,
+          generationId,
+          'tailor',
+          refineResult.model,
+          refineResult.usage,
+          refineResult.totalLatencyMs
+        )
+      } catch (aiErr) {
+        logger.warn(
+          { aiErr, generationId },
+          'AI refine call failed; falling back to heuristic prompt modifier'
+        )
+        refinedTailored = heuristicPromptModifier(currentTailored, sanitizedProfile, prompt)
+      }
+    } else {
+      refinedTailored = heuristicPromptModifier(currentTailored, sanitizedProfile, prompt)
+    }
+
+    // Verify Traceability & Remediate
+    const { remediated, remediationNotes } = remediateTailoredContent(
+      refinedTailored,
+      sanitizedProfile
+    )
+    remediationNotes.unshift(`User Prompt Applied: "${prompt.slice(0, 80)}"`)
+
+    // Build fresh Change Summary with new prompt and audit trail
+    const jobKeywords = [
+      ...(requirements.requiredSkills || []),
+      ...(requirements.domainKeywords || []),
+      ...prompt.split(/[^a-zA-Z0-9+#.]+/).filter((w) => w.length > 3),
+    ]
+
+    const changeSummary = buildChangeSummary(
+      sanitizedProfile,
+      remediated,
+      jobKeywords,
+      remediationNotes
+    )
+
+    // Preserve original before this edit
+    const originalContent =
+      gen.original_tailored_content ||
+      (gen.metadata?.original_tailored_content as Record<string, unknown>) ||
+      currentTailored
+
+    await this.updateGeneration(generationId, {
+      tailored_content: remediated as unknown as Record<string, unknown>,
+      original_tailored_content: originalContent as unknown as Record<string, unknown>,
+      change_summary: changeSummary as unknown as Record<string, unknown>,
+      metadata: {
+        ...gen.metadata,
+        last_user_prompt: prompt,
+        original_tailored_content: originalContent,
+      },
+    })
+
+    // Re-render LaTeX document and recompile PDF with updated content
+    await this.rerenderGeneration(userId, generationId)
 
     return this.getGenerationDetail(userId, generationId)
   }

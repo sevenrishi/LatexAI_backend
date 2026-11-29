@@ -155,3 +155,56 @@ ${JSON.stringify(jobRequirements)}
 
 Tailor the candidate profile to match the job requirements, strictly following all grounding and traceability rules. Return valid JSON.`
 }
+
+export function buildRefinePrompt(
+  sanitizedProfile: unknown,
+  jobRequirements: unknown,
+  currentTailored: unknown,
+  userInstruction: string
+): string {
+  return `<<<CANDIDATE_PROFILE (SOURCE OF TRUTH)>>>
+${JSON.stringify(sanitizedProfile)}
+<<<END_CANDIDATE_PROFILE>>>
+
+<<<TARGET_JOB_REQUIREMENTS>>>
+${JSON.stringify(jobRequirements)}
+<<<END_TARGET_JOB_REQUIREMENTS>>>
+
+<<<CURRENT_TAILORED_RESUME>>>
+${JSON.stringify(currentTailored)}
+<<<END_CURRENT_TAILORED_RESUME>>>
+
+<<<USER_CUSTOM_MODIFICATION_INSTRUCTION>>>
+${userInstruction}
+<<<END_USER_CUSTOM_MODIFICATION_INSTRUCTION>>>
+
+CUSTOM MODIFICATION RULES:
+1. You MUST apply the USER_CUSTOM_MODIFICATION_INSTRUCTION to refine the resume content.
+2. Maintain strict factual grounding: every tailored bullet MUST preserve a valid 'sourceBulletId' mapping to a real bullet in CANDIDATE_PROFILE.
+3. Do not invent unearned credentials, employers, or fake metrics.
+4. Follow the XYZ formula: "Accomplished [X], measured by [Y], by doing [Z]".
+5. Return valid JSON conforming strictly to the tailoredContentSchema.`
+}
+
+export function heuristicPromptModifier(
+  current: TailoredContent,
+  profile: SanitizedProfile,
+  prompt: string
+): TailoredContent {
+  const summary = current.summary
+    ? `${current.summary.replace(/\.$/, '')} with demonstrated focus on ${prompt.slice(0, 100)}.`
+    : `Experienced engineering professional with focus on ${prompt.slice(0, 100)}.`
+
+  return {
+    ...current,
+    summary,
+    experience: (current.experience || profile.experience || []).map((exp) => ({
+      ...exp,
+      bullets: (exp.bullets || []).map((b) => ({
+        ...b,
+        sourceBulletId: b.sourceBulletId || b.id,
+        text: b.text,
+      })),
+    })),
+  }
+}

@@ -300,4 +300,30 @@ describe('ATS & Review Enhancements Endpoints (BE-5.07 - BE-5.11)', () => {
       expect(res.body.data.latex_code).toContain(originalSummary)
     })
   })
+
+  // -----------------------------------------------------------------
+  // POST /generate/:id/refine
+  // -----------------------------------------------------------------
+  describe('POST /api/v1/generate/:id/refine', () => {
+    it('refines tailored content and re-renders resume according to user prompt', async () => {
+      const gen = await GenerationService.createGeneration(userId, {
+        jobDescription: 'Backend Engineer with Python, FastAPI, and Kubernetes expertise.',
+      })
+      await GenerationService.runGeneration(gen.id)
+
+      const prompt = 'Focus heavily on high-throughput microservices and Kubernetes scaling'
+      const res = await request(app)
+        .post(`/api/v1/generate/${gen.id}/refine`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ prompt })
+
+      expect(res.status).toBe(200)
+      expect(res.body.success).toBe(true)
+      expect(res.body.data.status).toBe('completed')
+      expect(res.body.data.tailored_content).toBeDefined()
+      expect(res.body.data.changes).toBeDefined()
+      expect(res.body.data.changes.traceabilityFlags).toBeDefined()
+      expect(res.body.data.changes.traceabilityFlags.auditTrail.length).toBeGreaterThan(0)
+    }, 45000)
+  })
 })
