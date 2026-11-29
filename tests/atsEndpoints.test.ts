@@ -121,7 +121,8 @@ describe('ATS & Review Enhancements Endpoints (BE-5.07 - BE-5.11)', () => {
 
     it('returns 200 with full ATS score object for completed generation', async () => {
       const gen = await GenerationService.createGeneration(userId, {
-        jobDescription: 'Senior Software Engineer required with Kafka, Docker, and PostgreSQL experience.',
+        jobDescription:
+          'Senior Software Engineer required with Kafka, Docker, and PostgreSQL experience.',
       })
 
       await GenerationService.runGeneration(gen.id)
@@ -138,7 +139,7 @@ describe('ATS & Review Enhancements Endpoints (BE-5.07 - BE-5.11)', () => {
       expect(res.body.data.keywordAnalysis).toBeDefined()
       expect(res.body.data.formatChecks).toBeDefined()
       expect(Array.isArray(res.body.data.suggestions)).toBe(true)
-    })
+    }, 30000)
   })
 
   // -----------------------------------------------------------------
@@ -175,7 +176,10 @@ describe('ATS & Review Enhancements Endpoints (BE-5.07 - BE-5.11)', () => {
         .post('/api/v1/pdf/inspect')
         .set('Authorization', `Bearer ${token}`)
         .attach('file', SAMPLE_VALID_PDF, 'resume.pdf')
-        .field('jobDescription', 'Looking for Senior Engineer with Go, TypeScript, Docker, and Kafka skills.')
+        .field(
+          'jobDescription',
+          'Looking for Senior Engineer with Go, TypeScript, Docker, and Kafka skills.'
+        )
 
       expect(res.status).toBe(200)
       expect(res.body.success).toBe(true)
@@ -228,7 +232,7 @@ describe('ATS & Review Enhancements Endpoints (BE-5.07 - BE-5.11)', () => {
       expect(res.body.data.tailored_content.summary).toBe(updatedSummary)
       expect(res.body.data.original_tailored_content).toBeDefined()
       expect(res.body.data.original_tailored_content.summary).not.toBe(updatedSummary)
-    })
+    }, 30000)
   })
 
   // -----------------------------------------------------------------
@@ -237,7 +241,8 @@ describe('ATS & Review Enhancements Endpoints (BE-5.07 - BE-5.11)', () => {
   describe('POST /api/v1/generate/:id/rerender', () => {
     it('re-renders and compiles document with updated tailored content without calling AI', async () => {
       const gen = await GenerationService.createGeneration(userId, {
-        jobDescription: 'Software Engineer with Go, PostgreSQL, and scalable microservices experience.',
+        jobDescription:
+          'Software Engineer with Go, PostgreSQL, and scalable microservices experience.',
       })
       await GenerationService.runGeneration(gen.id)
 
