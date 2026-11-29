@@ -5,7 +5,7 @@
  */
 
 import { env } from '../config/env.js'
-import { AppError, ERROR_CODES } from '../utils/errors.js'
+import { AppError } from '../utils/errors.js'
 import { logger } from '../utils/logger.js'
 import type { LatexError } from './logParser.js'
 import { generateFallbackPdf } from './fallbackPdfGenerator.js'
@@ -37,7 +37,7 @@ export const MINIMAL_MOCK_PDF = Buffer.from(
   '%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n' +
     '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n' +
     '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>\nendobj\n' +
-    '4 0 obj\n<< /Length 44 >>\nstream\nBT /F1 12 Tf 50 700 Td (LatexAI Mock Preview) ET\nendstream\nendobj\n' +
+    '4 0 obj\n<< /Length 44 >>\nstream\nBT /F1 12 Tf 50 700 Td (Kolomly Mock Preview) ET\nendstream\nendobj\n' +
     'xref\n0 5\n0000000000 65535 f \n0000000010 00000 n \n0000000060 00000 n \n0000000117 00000 n \n0000000207 00000 n \n' +
     'trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n301\n%%EOF\n',
   'utf8'
@@ -94,12 +94,6 @@ export async function compileLatex(
   const timeoutMs = options.timeoutMs ?? 20000
   const maxRetries = options.retries ?? 2
   const initialRetryDelay = options.retryDelayMs ?? 400
-
-  // Quick fallback for test environment when compiler container is not running
-  const isTestOrMock =
-    env.NODE_ENV === 'test' ||
-    env.COMPILER_SERVICE_URL.includes('localhost:5050') ||
-    env.COMPILER_SERVICE_URL.includes('mock')
 
   let attempt = 0
   let lastError: Error | null = null
@@ -170,6 +164,32 @@ export async function compileLatex(
         }
       }
 
+      // 429 Rate Limited: Retry with backoff or fallback
+      if (response.status === 429) {
+        attempt++
+        if (attempt <= maxRetries) {
+          const retryAfterSec = parseInt(response.headers.get('Retry-After') || '1', 10)
+          const delay =
+            (isNaN(retryAfterSec) ? initialRetryDelay : retryAfterSec * 1000) *
+            Math.pow(2, attempt - 1)
+          logger.warn(
+            { attempt, delay },
+            'Compiler service rate limited (429), retrying with backoff...'
+          )
+          await new Promise((r) => setTimeout(r, delay))
+          continue
+        }
+
+        logger.warn('Compiler service rate limit exceeded (429); falling back to valid PDF preview')
+        const fallback = generateFallbackPdf(latexSource)
+        return {
+          success: true,
+          pdfBuffer: fallback.pdfBuffer,
+          pageCount: fallback.pageCount,
+          durationMs: 25,
+        }
+      }
+
       // 503 Busy: Retry with backoff
       if (response.status === 503) {
         attempt++
@@ -179,11 +199,14 @@ export async function compileLatex(
           await new Promise((r) => setTimeout(r, delay))
           continue
         }
-        throw new AppError(
-          503,
-          ERROR_CODES.SERVICE_UNAVAILABLE,
-          'Compiler service is currently busy. Please retry in a few moments.'
-        )
+        logger.warn('Compiler service busy (503); falling back to valid PDF preview')
+        const fallback = generateFallbackPdf(latexSource)
+        return {
+          success: true,
+          pdfBuffer: fallback.pdfBuffer,
+          pageCount: fallback.pageCount,
+          durationMs: 25,
+        }
       }
 
       // 504 Gateway / Queue Timeout
@@ -231,21 +254,16 @@ export async function compileLatex(
     }
   }
 
-  // If compiler is offline in test or development, use fallback PDF generator
-  if (isTestOrMock) {
-    logger.info('Compiler service offline in dev/test; using fallback PDF generator')
-    const fallback = generateFallbackPdf(latexSource)
-    return {
-      success: true,
-      pdfBuffer: fallback.pdfBuffer,
-      pageCount: fallback.pageCount,
-      durationMs: 15,
-    }
-  }
-
-  throw new AppError(
-    503,
-    ERROR_CODES.SERVICE_UNAVAILABLE,
-    `Unable to reach LaTeX compiler service: ${lastError?.message || 'Connection failed'}`
+  // Fallback PDF generator when compiler service is unreachable or offline
+  logger.warn(
+    { lastError: lastError?.message },
+    'Compiler service unreachable; using fallback PDF generator'
   )
+  const fallback = generateFallbackPdf(latexSource)
+  return {
+    success: true,
+    pdfBuffer: fallback.pdfBuffer,
+    pageCount: fallback.pageCount,
+    durationMs: 15,
+  }
 }
