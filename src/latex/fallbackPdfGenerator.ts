@@ -39,7 +39,8 @@ function cleanLatexFormatting(str: string): string {
     .replace(/\$\|\$/g, '|')
     .replace(/\\vert\b/g, '|')
     .replace(/\\mid\b/g, '|')
-    .replace(/\\\[a-zA-Z]+/g, ' ')
+    .replace(/\\textbullet(?:\{\})?/g, '')
+    .replace(/\\[a-zA-Z]+\b/g, ' ')
     .replace(/[{}]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -218,9 +219,9 @@ export function generateFallbackPdf(latex: string): {
     commands.push('ET')
     y -= 3
 
-    // Section underline divider rule
-    commands.push(`0.5 w 0.2 0.2 0.2 RG ${margin} ${y} m ${pageWidth - margin} ${y} l S`)
-    y -= 11
+    // Section underline divider rule (full text width)
+    commands.push(`0.75 w 0 0 0 RG ${margin} ${y} m ${pageWidth - margin} ${y} l S`)
+    y -= 10
 
     const lowerTitle = sec.title.toLowerCase()
 
@@ -318,7 +319,7 @@ export function generateFallbackPdf(latex: string): {
             commands.push('0.15 0.15 0.15 rg')
             if (i === 0) {
               commands.push(`${margin + 4} ${y} Td`)
-              commands.push(`(-   ${sanitizePdfText(lineText)}) Tj`)
+              commands.push(`(\\225   ${sanitizePdfText(lineText)}) Tj`)
             } else {
               commands.push(`${margin + 14} ${y} Td`)
               commands.push(`(${sanitizePdfText(lineText)}) Tj`)
@@ -372,7 +373,7 @@ export function generateFallbackPdf(latex: string): {
             commands.push('0.15 0.15 0.15 rg')
             if (i === 0) {
               commands.push(`${margin + 4} ${y} Td`)
-              commands.push(`(-   ${sanitizePdfText(lineText)}) Tj`)
+              commands.push(`(\\225   ${sanitizePdfText(lineText)}) Tj`)
             } else {
               commands.push(`${margin + 14} ${y} Td`)
               commands.push(`(${sanitizePdfText(lineText)}) Tj`)
@@ -400,7 +401,7 @@ export function generateFallbackPdf(latex: string): {
           commands.push('0.15 0.15 0.15 rg')
           if (i === 0) {
             commands.push(`${margin + 4} ${y} Td`)
-            commands.push(`(-   ${sanitizePdfText(lineText)}) Tj`)
+            commands.push(`(\\225   ${sanitizePdfText(lineText)}) Tj`)
           } else {
             commands.push(`${margin + 14} ${y} Td`)
             commands.push(`(${sanitizePdfText(lineText)}) Tj`)
@@ -429,7 +430,7 @@ export function generateFallbackPdf(latex: string): {
           commands.push('0.15 0.15 0.15 rg')
           if (i === 0) {
             commands.push(`${margin + 4} ${y} Td`)
-            commands.push(`(-   ${sanitizePdfText(line)}) Tj`)
+            commands.push(`(\\225   ${sanitizePdfText(line)}) Tj`)
           } else {
             commands.push(`${margin + 14} ${y} Td`)
             commands.push(`(${sanitizePdfText(line)}) Tj`)
@@ -482,20 +483,20 @@ export function generateFallbackPdf(latex: string): {
   const kidsStr = pageObjIds.map((id) => `${id} 0 R`).join(' ')
   pdf += `2 0 obj\n<< /Type /Pages /Kids [${kidsStr}] /Count ${numPages} >>\nendobj\n`
 
-  // 3 0 obj: Font F1 (Helvetica-Bold)
+  // 3 0 obj: Font F1 (Times-Bold for serif LaTeX look)
   offsets.push(Buffer.byteLength(pdf, 'utf8'))
   pdf +=
-    '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n'
+    '3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>\nendobj\n'
 
-  // 4 0 obj: Font F2 (Helvetica)
+  // 4 0 obj: Font F2 (Times-Roman)
   offsets.push(Buffer.byteLength(pdf, 'utf8'))
   pdf +=
-    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n'
+    '4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>\nendobj\n'
 
-  // 5 0 obj: Font F3 (Helvetica-Oblique)
+  // 5 0 obj: Font F3 (Times-Italic)
   offsets.push(Buffer.byteLength(pdf, 'utf8'))
   pdf +=
-    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>\nendobj\n'
+    '5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>\nendobj\n'
 
   // Page and Content Stream Objects
   for (let i = 0; i < numPages; i++) {
