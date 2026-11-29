@@ -31,7 +31,7 @@ import {
   compileFixSchema,
 } from '../ai/prompts/compile-fix.v1.js'
 import { runJson } from '../ai/runJson.js'
-import { isGroqConfigured } from '../ai/groq.js'
+import { isAIConfigured } from '../ai/provider.js'
 import { buildSanitizedProfile } from '../ai/sanitizeProfile.js'
 import { remediateTailoredContent, buildChangeSummary } from '../ai/verifyTailored.js'
 import { renderTemplate } from '../latex/templateRenderer.js'
@@ -604,15 +604,16 @@ export class GenerationService {
     }
 
     // Normalize ATS score data for frontend consumption
-    const rawAts = (record.ats_score || record.metadata?.ats_score) as Record<string, unknown> | undefined
+    const rawAts = (record.ats_score || record.metadata?.ats_score) as
+      Record<string, unknown> | undefined
     let atsScoreNormalized: Record<string, unknown> | undefined
     if (rawAts) {
       const overallScore =
         typeof rawAts.overall === 'number'
           ? rawAts.overall
           : typeof rawAts.score === 'number'
-          ? rawAts.score
-          : 0
+            ? rawAts.score
+            : 0
 
       const rawKeywords = (rawAts.keywordAnalysis as Record<string, unknown>) || {}
       const rawMatched = rawKeywords.matched as unknown[] | undefined
@@ -621,23 +622,25 @@ export class GenerationService {
       const keywordsMatched = Array.isArray(rawAts.keywordsMatched)
         ? (rawAts.keywordsMatched as string[])
         : Array.isArray(rawMatched)
-        ? rawMatched.map((m: any) => (typeof m === 'string' ? m : m?.keyword || String(m)))
-        : []
+          ? rawMatched.map((m: any) => (typeof m === 'string' ? m : m?.keyword || String(m)))
+          : []
 
       const keywordsMissing = Array.isArray(rawAts.keywordsMissing)
         ? (rawAts.keywordsMissing as string[])
         : Array.isArray(rawMissing)
-        ? rawMissing.map((m: any) => (typeof m === 'string' ? m : m?.keyword || String(m)))
-        : []
+          ? rawMissing.map((m: any) => (typeof m === 'string' ? m : m?.keyword || String(m)))
+          : []
 
       const rawFormatChecks = (rawAts.formatChecks as Record<string, unknown>) || {}
       const formatWarnings = Array.isArray(rawAts.formatWarnings)
         ? (rawAts.formatWarnings as string[])
         : Array.isArray(rawFormatChecks.issues)
-        ? (rawFormatChecks.issues as any[]).map((i) => (typeof i === 'string' ? i : i?.message || String(i)))
-        : Array.isArray(rawAts.suggestions)
-        ? (rawAts.suggestions as string[])
-        : []
+          ? (rawFormatChecks.issues as any[]).map((i) =>
+              typeof i === 'string' ? i : i?.message || String(i)
+            )
+          : Array.isArray(rawAts.suggestions)
+            ? (rawAts.suggestions as string[])
+            : []
 
       atsScoreNormalized = {
         ...rawAts,
@@ -647,8 +650,12 @@ export class GenerationService {
         keywordsMissing,
         formatWarnings,
         breakdown: {
-          skillsScore: (rawAts.breakdown as any)?.skillsScore ?? (rawAts.breakdown as any)?.keywordScore ?? 75,
-          experienceScore: (rawAts.breakdown as any)?.experienceScore ?? (rawAts.breakdown as any)?.sectionScore ?? 70,
+          skillsScore:
+            (rawAts.breakdown as any)?.skillsScore ?? (rawAts.breakdown as any)?.keywordScore ?? 75,
+          experienceScore:
+            (rawAts.breakdown as any)?.experienceScore ??
+            (rawAts.breakdown as any)?.sectionScore ??
+            70,
           educationScore: (rawAts.breakdown as any)?.educationScore ?? 80,
           formatScore: (rawAts.breakdown as any)?.formatScore ?? 90,
           ...((rawAts.breakdown as Record<string, unknown>) || {}),
@@ -672,16 +679,19 @@ export class GenerationService {
         stats: {
           bulletsTailored: rawChanges.bulletsModified || rawChanges.totalBulletsTailored || 0,
           totalBullets: rawChanges.totalBulletsTailored || 0,
-          keywordsAdded: Array.isArray(rawChanges.matchedKeywords) ? rawChanges.matchedKeywords.length : 0,
+          keywordsAdded: Array.isArray(rawChanges.matchedKeywords)
+            ? rawChanges.matchedKeywords.length
+            : 0,
           factGroundingPercent: 100,
           metricsBoosted: 0,
         },
-        tailoringNotes: Array.isArray(rawChanges.remediationNotes) && rawChanges.remediationNotes.length > 0
-          ? rawChanges.remediationNotes
-          : [
-              'Tailored bullet points to align with key requirements and technical stack of target role.',
-              'Verified fact grounding against source profile data.',
-            ],
+        tailoringNotes:
+          Array.isArray(rawChanges.remediationNotes) && rawChanges.remediationNotes.length > 0
+            ? rawChanges.remediationNotes
+            : [
+                'Tailored bullet points to align with key requirements and technical stack of target role.',
+                'Verified fact grounding against source profile data.',
+              ],
         roleChanges: [],
         ...rawChanges,
       }
@@ -791,7 +801,8 @@ export class GenerationService {
 
     let pdfBuffer = context?.pdfBuffer
     if (!pdfBuffer && gen.status === 'completed') {
-      pdfBuffer = (await StorageService.downloadGeneratedDocument(userId, generationId, 'pdf')) || undefined
+      pdfBuffer =
+        (await StorageService.downloadGeneratedDocument(userId, generationId, 'pdf')) || undefined
     }
 
     let pdfInspection: PdfInspectionResult | undefined
@@ -811,15 +822,20 @@ export class GenerationService {
         for (const b of exp.bullets || []) parts.push(b.text)
       }
       for (const sk of tailored.skills || []) parts.push(sk.name)
-      for (const p of tailored.projects || []) parts.push(p.title, p.description, ...(p.techStack || []))
+      for (const p of tailored.projects || [])
+        parts.push(p.title, p.description, ...(p.techStack || []))
       for (const ed of tailored.education || []) parts.push(ed.institution, ed.degree)
       resumeText = parts.join(' ')
     }
 
-    const extracted = (context?.extractedKeywords || gen.extracted_keywords || {}) as Record<string, unknown>
+    const extracted = (context?.extractedKeywords || gen.extracted_keywords || {}) as Record<
+      string,
+      unknown
+    >
     const keywords = {
       requiredSkills: (extracted.requiredSkills as string[]) || [],
-      preferredSkills: (extracted.preferredSkills as string[]) || (extracted.bonusSkills as string[]) || [],
+      preferredSkills:
+        (extracted.preferredSkills as string[]) || (extracted.bonusSkills as string[]) || [],
       domainKeywords: (extracted.domainKeywords as string[]) || [],
     }
 
@@ -889,11 +905,13 @@ export class GenerationService {
       currentTailored
 
     const updatedTailored: TailoredContent = {
-      summary: updates.summary !== undefined ? updates.summary : (currentTailored.summary || ''),
-      experience: updates.experience !== undefined ? updates.experience : (currentTailored.experience || []),
-      education: updates.education !== undefined ? updates.education : (currentTailored.education || []),
-      skills: updates.skills !== undefined ? updates.skills : (currentTailored.skills || []),
-      projects: updates.projects !== undefined ? updates.projects : (currentTailored.projects || []),
+      summary: updates.summary !== undefined ? updates.summary : currentTailored.summary || '',
+      experience:
+        updates.experience !== undefined ? updates.experience : currentTailored.experience || [],
+      education:
+        updates.education !== undefined ? updates.education : currentTailored.education || [],
+      skills: updates.skills !== undefined ? updates.skills : currentTailored.skills || [],
+      projects: updates.projects !== undefined ? updates.projects : currentTailored.projects || [],
     }
 
     await this.updateGeneration(generationId, {
@@ -1120,7 +1138,7 @@ export class GenerationService {
       // STAGE 2: AI Call #1 - Requirement Extraction (BE-4.11)
       // ----------------------------------------------------
       let requirements: JobRequirements
-      if (isGroqConfigured()) {
+      if (isAIConfigured()) {
         try {
           const extractResult = await runJson({
             systemPrompt: EXTRACT_V1_SYSTEM_PROMPT,
@@ -1143,7 +1161,7 @@ export class GenerationService {
         } catch (aiErr) {
           logger.warn(
             { aiErr, generationId },
-            'Groq AI requirement extraction failed; falling back to heuristic extraction'
+            'AI requirement extraction failed; falling back to heuristic extraction'
           )
           requirements = jobRequirementsSchema.parse(
             heuristicJobExtractor(gen.job_description_raw, {
@@ -1179,7 +1197,7 @@ export class GenerationService {
       const sanitizedProfile = buildSanitizedProfile(candidateProfile)
 
       let tailored: TailoredContent
-      if (isGroqConfigured()) {
+      if (isAIConfigured()) {
         try {
           const tailorResult = await runJson({
             systemPrompt: TAILOR_V1_SYSTEM_PROMPT,
@@ -1199,7 +1217,7 @@ export class GenerationService {
         } catch (aiErr) {
           logger.warn(
             { aiErr, generationId },
-            'Groq AI content tailoring failed; falling back to heuristic tailorer'
+            'AI content tailoring failed; falling back to heuristic tailorer'
           )
           tailored = tailoredContentSchema.parse(heuristicTailorer(sanitizedProfile, requirements))
         }
@@ -1307,7 +1325,7 @@ export class GenerationService {
           'LaTeX compilation failed; triggering compile-fix loop'
         )
 
-        if (isGroqConfigured()) {
+        if (isAIConfigured()) {
           const fixAi = await runJson({
             systemPrompt: COMPILE_FIX_V1_SYSTEM_PROMPT,
             userPrompt: buildCompileFixPrompt(renderedLatex, compileResult.errors),
@@ -1614,9 +1632,7 @@ export class GenerationService {
       }
 
       // Sort newest first
-      userGens.sort(
-        (a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id)
-      )
+      userGens.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id))
 
       const totalCount = userGens.length
 
@@ -1914,7 +1930,10 @@ export class GenerationService {
         .order('created_at', { ascending: false })
 
       if (error) {
-        logger.warn({ error, userId }, 'Failed to query dashboard generations from DB; falling back to local store')
+        logger.warn(
+          { error, userId },
+          'Failed to query dashboard generations from DB; falling back to local store'
+        )
         allGenerations = Array.from(mockGenerations.values()).filter((g) => g.user_id === userId)
       } else {
         allGenerations = (data || []) as GenerationRecord[]

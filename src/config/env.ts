@@ -12,7 +12,9 @@ const envSchema = z.object({
     .transform((val) => parseInt(val, 10))
     .pipe(z.number().positive()),
   API_PREFIX: z.string().default('/api/v1'),
-  CORS_ORIGIN: z.string().default('http://localhost:5173,http://localhost:3000,https://latexai.sevenrishi.tech'),
+  CORS_ORIGIN: z
+    .string()
+    .default('http://localhost:5173,http://localhost:3000,https://latexai.sevenrishi.tech'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   RATE_LIMIT_WINDOW_MS: z
     .string()
@@ -35,7 +37,17 @@ const envSchema = z.object({
     .min(10)
     .default('super-secret-jwt-token-with-at-least-32-chars-long'),
   COMPILER_SERVICE_URL: z.string().url().default('http://localhost:5050'),
+  GEMINI_API_KEY_1: z.string().optional(),
+  GEMINI_API_KEY_2: z.string().optional(),
+  GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default('gemini-4-hydrogen'),
+  GEMINI_MAX_RPM: z
+    .string()
+    .default('15')
+    .transform((val) => parseInt(val, 10))
+    .pipe(z.number().positive()),
   GROQ_API_KEY: z.string().optional(),
+  GROQ_MODEL: z.string().default('openai/gpt-oss-120b'),
   GENERATION_DAILY_LIMIT: z
     .string()
     .default('20')
