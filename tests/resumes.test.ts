@@ -76,11 +76,11 @@ describe('Phase J — History, Downloads, Dashboard, & Hardening', () => {
       experience: [
         {
           id: 'exp1',
-          user_id: userId,
           title: 'Software Engineer',
           company: 'Acme',
-          start_date: '2022-01',
-          bullets: ['Built systems'],
+          startDate: '2022-01',
+          current: true,
+          bullets: [{ id: 'b1', text: 'Built systems' }],
         },
       ],
     })

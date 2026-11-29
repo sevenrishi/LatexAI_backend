@@ -1,6 +1,6 @@
 /**
  * Pure LaTeX section renderers for mapping profile structures into LaTeX code blocks.
- * Complies with task BE-3.15.
+ * Follows the standard Jake Gutierrez single-column format (Task BE-3.15).
  */
 
 import { escapeLatex, escapeLatexUrl } from './escape.js'
@@ -18,7 +18,7 @@ export interface RenderLinkItem {
 }
 
 /**
- * Formats a date or date range safely into LaTeX (e.g., "Jan 2022 -- Present")
+ * Formats a date or date range safely into LaTeX (e.g., "Sep 2025 -- Present")
  */
 function formatDateRange(startDate: string, endDate?: string | null, current?: boolean): string {
   const start = escapeLatex(startDate || '')
@@ -29,6 +29,7 @@ function formatDateRange(startDate: string, endDate?: string | null, current?: b
 
 /**
  * Renders the top contact and social links row.
+ * Format: Phone $|$ Email $|$ LinkedIn $|$ GitHub
  */
 export function renderLinksBlock(contact: {
   phone?: string
@@ -41,40 +42,44 @@ export function renderLinksBlock(contact: {
 }): string {
   const parts: string[] = []
 
-  if (contact.email) {
-    const escapedEmail = escapeLatex(contact.email)
-    const escapedHref = escapeLatexUrl(`mailto:${contact.email}`)
-    parts.push(`\\href{${escapedHref}}{${escapedEmail}}`)
+  if (contact.phone) {
+    const rawPhone = contact.phone.trim()
+    const telDigits = rawPhone.replace(/[^0-9+]/g, '')
+    parts.push(`\\href{${escapeLatexUrl(`tel:${telDigits}`)}}{${escapeLatex(rawPhone)}}`)
   }
 
-  if (contact.phone) {
-    const escapedPhone = escapeLatex(contact.phone)
-    const escapedHref = escapeLatexUrl(`tel:${contact.phone.replace(/[^0-9+]/g, '')}`)
-    parts.push(`\\href{${escapedHref}}{${escapedPhone}}`)
+  if (contact.email) {
+    const email = contact.email.trim()
+    parts.push(`\\href{${escapeLatexUrl(`mailto:${email}`)}}{${escapeLatex(email)}}`)
   }
 
   if (contact.location) {
-    parts.push(escapeLatex(contact.location))
-  }
-
-  if (contact.website) {
-    const url = contact.website.startsWith('http') ? contact.website : `https://${contact.website}`
-    const label = contact.website.replace(/^https?:\/\/(www\.)?/, '')
-    parts.push(`\\href{${escapeLatexUrl(url)}}{${escapeLatex(label)}}`)
+    parts.push(escapeLatex(contact.location.trim()))
   }
 
   if (contact.linkedin) {
-    const url = contact.linkedin.startsWith('http')
-      ? contact.linkedin
-      : `https://linkedin.com/in/${contact.linkedin}`
-    parts.push(`\\href{${escapeLatexUrl(url)}}{LinkedIn}`)
+    const raw = contact.linkedin.trim()
+    const url = raw.startsWith('http') ? raw : `https://www.linkedin.com/in/${raw}`
+    const label = raw.startsWith('http')
+      ? raw.replace(/^https?:\/\/(www\.)?/, '')
+      : `linkedin.com/in/${raw}`
+    parts.push(`\\href{${escapeLatexUrl(url)}}{${escapeLatex(label)}}`)
   }
 
   if (contact.github) {
-    const url = contact.github.startsWith('http')
-      ? contact.github
-      : `https://github.com/${contact.github}`
-    parts.push(`\\href{${escapeLatexUrl(url)}}{GitHub}`)
+    const raw = contact.github.trim()
+    const url = raw.startsWith('http') ? raw : `https://github.com/${raw}`
+    const label = raw.startsWith('http')
+      ? raw.replace(/^https?:\/\/(www\.)?/, '')
+      : `github.com/${raw}`
+    parts.push(`\\href{${escapeLatexUrl(url)}}{${escapeLatex(label)}}`)
+  }
+
+  if (contact.website) {
+    const raw = contact.website.trim()
+    const url = raw.startsWith('http') ? raw : `https://${raw}`
+    const label = raw.replace(/^https?:\/\/(www\.)?/, '')
+    parts.push(`\\href{${escapeLatexUrl(url)}}{${escapeLatex(label)}}`)
   }
 
   if (Array.isArray(contact.customLinks)) {
@@ -86,26 +91,27 @@ export function renderLinksBlock(contact: {
   }
 
   if (parts.length === 0) return ''
-  return parts.join(' $|$ ')
+  return parts.join(' $|$\n    ')
 }
 
 /**
- * Renders the Experience block.
+ * Renders the Experience block using Jake's resume format:
+ * \resumeSubheading{Company}{Date Range}{Role / Title}{Location}
  */
 export function renderExperienceBlock(items: ExperienceItem[]): string {
   if (!items || items.length === 0) return ''
 
-  const lines: string[] = ['\\section{Experience}', '\\resumeSubHeadingListStart']
+  const lines: string[] = ['\\vspace{-5pt}', '\\section{Experience}', '\\resumeSubHeadingListStart']
 
   for (const item of items) {
-    const title = escapeLatex(item.title)
-    const company = escapeLatex(item.company)
-    const location = escapeLatex(item.location || '')
+    const company = escapeLatex(item.company || '')
     const dateRange = formatDateRange(item.startDate, item.endDate, item.current)
+    const title = escapeLatex(item.title || '')
+    const location = escapeLatex(item.location || '')
 
     lines.push(`    \\resumeSubheading`)
-    lines.push(`      {${title}}{${dateRange}}`)
-    lines.push(`      {${company}}{${location}}`)
+    lines.push(`      {${company}}{${dateRange}}`)
+    lines.push(`      {${title}}{${location}}`)
 
     if (item.bullets && item.bullets.length > 0) {
       lines.push('      \\resumeItemListStart')
@@ -124,19 +130,20 @@ export function renderExperienceBlock(items: ExperienceItem[]): string {
 }
 
 /**
- * Renders the Education block.
+ * Renders the Education block:
+ * \resumeSubheading{Institution}{Location}{Degree}{Date Range}
  */
 export function renderEducationBlock(items: EducationItem[]): string {
   if (!items || items.length === 0) return ''
 
-  const lines: string[] = ['\\section{Education}', '\\resumeSubHeadingListStart']
+  const lines: string[] = ['\\vspace{-5pt}', '\\section{Education}', '\\resumeSubHeadingListStart']
 
   for (const item of items) {
-    const inst = escapeLatex(item.institution)
+    const inst = escapeLatex(item.institution || '')
     const loc = escapeLatex(item.location || '')
     const dateRange = formatDateRange(item.startDate, item.endDate, item.current)
 
-    let degreeField = escapeLatex(item.degree)
+    let degreeField = escapeLatex(item.degree || '')
     if (item.fieldOfStudy) {
       degreeField += ` in ${escapeLatex(item.fieldOfStudy)}`
     }
@@ -154,7 +161,10 @@ export function renderEducationBlock(items: EducationItem[]): string {
 }
 
 /**
- * Renders the Skills block categorized or grouped.
+ * Renders the Skills block in Jake's resume style:
+ * \resumeItemListStart
+ *   \resumeItem{\textbf{Category:} Skill 1, Skill 2, ...}
+ * \resumeItemListEnd
  */
 export function renderSkillsBlock(items: SkillItem[]): string {
   if (!items || items.length === 0) return ''
@@ -170,34 +180,28 @@ export function renderSkillsBlock(items: SkillItem[]): string {
     groups.get(cat)!.push(name)
   }
 
-  const lines: string[] = [
-    '\\section{Technical Skills}',
-    '\\begin{itemize}[leftmargin=0.15in, label={}]',
-    '  \\small{\\item{',
-  ]
+  const lines: string[] = ['\\vspace{-5pt}', '\\section{Technical Skills}', '\\resumeItemListStart']
 
-  const categoryLines: string[] = []
   for (const [category, skills] of groups.entries()) {
-    categoryLines.push(`    \\textbf{${escapeLatex(category)}}{: ${skills.join(', ')}}`)
+    lines.push(`  \\resumeItem{\\textbf{${escapeLatex(category)}:} ${skills.join(', ')}}`)
+    lines.push('  \\vspace{-3pt}')
   }
 
-  lines.push(categoryLines.join(' \\\\\n'))
-  lines.push('  }}')
-  lines.push('\\end{itemize}')
-
+  lines.push('\\resumeItemListEnd')
   return lines.join('\n')
 }
 
 /**
- * Renders the Projects block.
+ * Renders the Projects block:
+ * \resumeProjectHeading{\textbf{Title} $|$ \emph{TechStack}}{Link}
  */
 export function renderProjectsBlock(items: ProjectItem[]): string {
   if (!items || items.length === 0) return ''
 
-  const lines: string[] = ['\\section{Projects}', '\\resumeSubHeadingListStart']
+  const lines: string[] = ['\\vspace{-5pt}', '\\section{Projects}', '\\resumeSubHeadingListStart']
 
   for (const item of items) {
-    const title = escapeLatex(item.title)
+    const title = escapeLatex(item.title || '')
     const tech =
       item.techStack && item.techStack.length > 0
         ? ` $|$ \\emph{${item.techStack.map(escapeLatex).join(', ')}}`
@@ -205,13 +209,13 @@ export function renderProjectsBlock(items: ProjectItem[]): string {
 
     let linkPart = ''
     if (item.liveUrl) {
-      linkPart = ` $|$ \\href{${escapeLatexUrl(item.liveUrl)}}{Link}`
+      linkPart = `\\href{${escapeLatexUrl(item.liveUrl)}}{Website}`
     } else if (item.repoUrl) {
-      linkPart = ` $|$ \\href{${escapeLatexUrl(item.repoUrl)}}{Code}`
+      linkPart = `\\href{${escapeLatexUrl(item.repoUrl)}}{Code}`
     }
 
     lines.push(`    \\resumeProjectHeading`)
-    lines.push(`      {\\textbf{${title}}${tech}${linkPart}}{}`)
+    lines.push(`      {\\textbf{${title}}${tech}}{${linkPart}}`)
 
     if (item.description) {
       lines.push('      \\resumeItemListStart')
@@ -225,38 +229,39 @@ export function renderProjectsBlock(items: ProjectItem[]): string {
 }
 
 /**
- * Renders the Certifications block.
+ * Renders the Certifications block in Jake's resume style:
+ * \resumeItemListStart
+ *   \resumeItem{Cert 1}
+ * \resumeItemListEnd
  */
 export function renderCertificationsBlock(items: CertificationItem[]): string {
   if (!items || items.length === 0) return ''
 
-  const lines: string[] = ['\\section{Certifications}', '\\resumeSubHeadingListStart']
+  const lines: string[] = ['\\vspace{-5pt}', '\\section{Certifications}', '\\resumeItemListStart']
 
   for (const item of items) {
-    const name = escapeLatex(item.name)
-    const issuer = escapeLatex(item.issuer)
-    const date = escapeLatex(item.issueDate || '')
-    const idInfo = item.credentialId ? `ID: ${escapeLatex(item.credentialId)}` : ''
+    const name = escapeLatex(item.name || '')
+    const issuer = item.issuer ? ` (${escapeLatex(item.issuer)})` : ''
+    const date = item.issueDate ? ` -- ${escapeLatex(item.issueDate)}` : ''
+    const idInfo = item.credentialId
+      ? ` $\\vert$ Credential ID: ${escapeLatex(item.credentialId)}`
+      : ''
 
-    lines.push(`    \\resumeSubheading`)
-    lines.push(`      {${name}}{${date}}`)
-    lines.push(`      {${issuer}}{${idInfo}}`)
+    lines.push(`    \\resumeItem{${name}${issuer}${date}${idInfo}}`)
+    lines.push('    \\vspace{-3pt}')
   }
 
-  lines.push('\\resumeSubHeadingListEnd')
+  lines.push('\\resumeItemListEnd')
   return lines.join('\n')
 }
 
 /**
- * Renders the Summary block with section header.
+ * Renders the Summary block cleanly without nested blocks that distort text.
  */
 export function renderSummaryBlock(summary: string | null | undefined): string {
   if (!summary || summary.trim().length === 0) return ''
 
-  return [
-    '\\section{Summary}',
-    '\\begin{flushleft}',
-    escapeLatex(summary.trim()),
-    '\\end{flushleft}',
-  ].join('\n')
+  return ['\\vspace{-5pt}', '\\section{Professional Summary}', escapeLatex(summary.trim())].join(
+    '\n\n'
+  )
 }

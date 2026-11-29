@@ -23,8 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && rm -rf /var/lib/apt/lists/*
 
 # Copy paranoid texmf configuration to prevent shell escape and file access
-COPY texmf.cnf /usr/share/texmf/web2c/texmf.cnf
-ENV TEXMFCNF=/usr/share/texmf/web2c/:
+COPY texmf.cnf /etc/texmf/texmf.d/99paranoid.cnf
+RUN update-texmf && fmtutil-sys --byfmt pdflatex
 
 # Non-root user for sandboxed security
 RUN groupadd -g 1001 latexapp && useradd -u 1001 -g latexapp -m latexapp

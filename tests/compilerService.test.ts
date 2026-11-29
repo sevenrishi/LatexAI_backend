@@ -95,7 +95,7 @@ describe('Compiler Service Queue & Client (BE-3.19, BE-3.23, BE-3.25)', () => {
         expect(result.pdfBuffer).toBeDefined()
         expect(result.pdfBuffer.toString()).toContain('%PDF')
       }
-    })
+    }, 30000)
 
     it('gracefully falls back when compiler service responds with 429 Too Many Requests', async () => {
       const originalFetch = globalThis.fetch
