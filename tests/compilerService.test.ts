@@ -96,5 +96,27 @@ describe('Compiler Service Queue & Client (BE-3.19, BE-3.23, BE-3.25)', () => {
         expect(result.pdfBuffer.toString()).toContain('%PDF')
       }
     })
+
+    it('gracefully falls back when compiler service responds with 429 Too Many Requests', async () => {
+      const originalFetch = globalThis.fetch
+      // Mock global fetch to return 429 Too Many Requests
+      globalThis.fetch = (async () => {
+        return new Response('Too Many Requests', {
+          status: 429,
+          headers: { 'Retry-After': '0' },
+        })
+      }) as unknown as typeof fetch
+
+      try {
+        const result = await compileLatex('\\documentclass{article}...')
+        expect(result.success).toBe(true)
+        if (result.success) {
+          expect(result.pdfBuffer).toBeDefined()
+          expect(result.pdfBuffer.toString()).toContain('%PDF')
+        }
+      } finally {
+        globalThis.fetch = originalFetch
+      }
+    })
   })
 })
