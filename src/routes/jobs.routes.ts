@@ -14,7 +14,7 @@ import {
   type JobRequirements,
 } from '../ai/prompts/extract.v1.js'
 import { runJson } from '../ai/runJson.js'
-import { isGroqConfigured } from '../ai/groq.js'
+import { isAIConfigured } from '../ai/provider.js'
 
 export const jobsRouter = Router()
 
@@ -70,8 +70,8 @@ jobsRouter.post(
         totalTokens: 0,
       }
 
-      // If Groq API key is configured, use LLM. Otherwise fallback to heuristic extractor.
-      if (isGroqConfigured()) {
+      // If AI provider is configured (Gemini or Groq), use LLM. Otherwise fallback to heuristic extractor.
+      if (isAIConfigured()) {
         const result = await runJson({
           systemPrompt: EXTRACT_V1_SYSTEM_PROMPT,
           userPrompt: buildExtractPrompt(normalizedText, { jobTitle, company }),

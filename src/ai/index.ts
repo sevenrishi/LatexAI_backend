@@ -1,4 +1,6 @@
+export * from './gemini.js'
 export * from './groq.js'
+export * from './provider.js'
 export * from './runJson.js'
 export * from './sanitizeProfile.js'
 export * from './verifyTailored.js'

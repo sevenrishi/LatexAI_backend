@@ -19,6 +19,7 @@
     "prepare": "husky || true"
   },
   "dependencies": {
+    "@google/genai": "^3.6.1",
     "@supabase/supabase-js": "^2.49.1",
     "cheerio": "^1.2.0",
     "compression": "^1.8.0",

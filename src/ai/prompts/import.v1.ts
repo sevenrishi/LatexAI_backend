@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { v4 as uuidv4 } from 'uuid'
 import { runJson } from '../runJson.js'
-import { isGroqConfigured } from '../groq.js'
+import { isAIConfigured } from '../provider.js'
 import { logger } from '../../utils/logger.js'
 
 export const IMPORT_V1_SYSTEM_PROMPT = `You are an expert resume parsing engine for Kolomly.
@@ -199,7 +199,7 @@ export function buildImportPrompt(rawText: string): string {
  * falling back to heuristic parsing if AI is offline or encounters an error.
  */
 export async function parseResumeWithAi(rawText: string): Promise<ResumeImportParsedData> {
-  if (isGroqConfigured()) {
+  if (isAIConfigured()) {
     try {
       const result = await runJson<ResumeImportParsedData>({
         systemPrompt: IMPORT_V1_SYSTEM_PROMPT,

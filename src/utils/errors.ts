@@ -77,8 +77,11 @@ export class AppError extends Error {
     return new AppError(422, ERROR_CODES.UNPROCESSABLE_ENTITY, message, details)
   }
 
-  static tooManyRequests(message = 'Too many requests, please try again later.') {
-    return new AppError(429, ERROR_CODES.RATE_LIMIT_EXCEEDED, message)
+  static tooManyRequests(
+    message = 'Too many requests, please try again later.',
+    details?: unknown
+  ) {
+    return new AppError(429, ERROR_CODES.RATE_LIMIT_EXCEEDED, message, details)
   }
 
   static internal(message = 'Internal server error', details?: unknown) {

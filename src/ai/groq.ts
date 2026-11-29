@@ -27,6 +27,7 @@ export function getGroqClient(): Groq {
  * Checks if a real Groq API key is present and active (not a placeholder or test environment).
  */
 export function isGroqConfigured(): boolean {
+  if (groqInstance) return true
   return Boolean(
     env.GROQ_API_KEY && !env.GROQ_API_KEY.includes('placeholder') && env.NODE_ENV !== 'test'
   )
@@ -69,7 +70,7 @@ export interface GroqCallResult {
  */
 export async function callGroqChat(options: GroqCallOptions): Promise<GroqCallResult> {
   const client = getGroqClient()
-  const model = options.model || DEFAULT_GROQ_MODEL
+  const model = options.model || env.GROQ_MODEL || DEFAULT_GROQ_MODEL
   const temperature = options.temperature ?? 0.1
   const responseFormat = options.responseFormat
   const maxRetries = options.maxRetries ?? MAX_GROQ_RETRIES
