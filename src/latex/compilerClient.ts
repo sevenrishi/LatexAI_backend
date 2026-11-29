@@ -91,7 +91,7 @@ export async function compileLatex(
     return mockCompilerHandler(latexSource)
   }
 
-  const timeoutMs = options.timeoutMs ?? 20000
+  const timeoutMs = options.timeoutMs ?? 45000
   const maxRetries = options.retries ?? 2
   const initialRetryDelay = options.retryDelayMs ?? 400
 

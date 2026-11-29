@@ -2,7 +2,10 @@
  * High-fidelity Fallback PDF Generator.
  * Parses rendered LaTeX resume templates (Jake Gutierrez / standard single-column formats)
  * and produces clean, beautifully formatted standard-compliant PDF 1.4 documents
- * with built-in Type 1 fonts (Helvetica, Helvetica-Bold, Helvetica-Oblique).
+ * with built-in Type 1 fonts (Times-Bold, Times-Roman, Times-Italic).
+ *
+ * Fully spans 100% of the printable text area with right-aligned dates/locations
+ * and justified paragraph lines matching genuine LaTeX typesetting.
  */
 
 function sanitizePdfText(str: string): string {
@@ -46,14 +49,58 @@ function cleanLatexFormatting(str: string): string {
     .trim()
 }
 
-function wordWrap(text: string, maxChars: number): string[] {
+/**
+ * Calculates accurate typographical width of text in Times-Roman at a given font size.
+ */
+function measureTimesWidth(text: string, fontSize: number, isBold = false): number {
+  let units = 0
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!
+    const code = text.charCodeAt(i)
+    if (code === 32) {
+      units += 250 // space
+    } else if (code >= 65 && code <= 90) {
+      // Uppercase A-Z
+      units += isBold ? 760 : 700
+    } else if (code >= 97 && code <= 122) {
+      // Lowercase a-z
+      if ('ilj'.includes(ch)) units += isBold ? 310 : 275
+      else if ('ftr'.includes(ch)) units += isBold ? 370 : 330
+      else if ('mw'.includes(ch)) units += isBold ? 840 : 770
+      else units += isBold ? 520 : 475
+    } else if (code >= 48 && code <= 57) {
+      units += 500 // digits
+    } else if (ch === '-' || ch === '–' || ch === '—') {
+      units += 380
+    } else if (ch === ',' || ch === '.' || ch === ':' || ch === ';') {
+      units += 250
+    } else if (ch === '(' || ch === ')' || ch === '[' || ch === ']') {
+      units += 330
+    } else {
+      units += 400
+    }
+  }
+  return (units / 1000) * fontSize
+}
+
+/**
+ * Wraps text into lines that strictly fill the target width in points.
+ */
+function wrapTextToWidth(
+  text: string,
+  targetWidth: number,
+  fontSize: number,
+  isBold = false
+): string[] {
   const words = text.split(/\s+/)
   const lines: string[] = []
   let current = ''
+
   for (const w of words) {
     if (!w) continue
-    if ((current + ' ' + w).trim().length <= maxChars) {
-      current = (current + ' ' + w).trim()
+    const candidate = current ? `${current} ${w}` : w
+    if (measureTimesWidth(candidate, fontSize, isBold) <= targetWidth) {
+      current = candidate
     } else {
       if (current) lines.push(current)
       current = w
@@ -61,6 +108,40 @@ function wordWrap(text: string, maxChars: number): string[] {
   }
   if (current) lines.push(current)
   return lines
+}
+
+/**
+ * Renders a line of text, automatically calculating inter-word spacing (Tw)
+ * to achieve full LaTeX-style justification across targetWidth.
+ */
+function renderLine(
+  commands: string[],
+  line: string,
+  x: number,
+  y: number,
+  targetWidth: number,
+  fontSize: number,
+  fontRef: string,
+  isLastLine: boolean,
+  color = '0.15 0.15 0.15 rg'
+): void {
+  commands.push('BT')
+  commands.push(`${fontRef} ${fontSize} Tf`)
+  commands.push(color)
+  commands.push(`${x} ${y} Td`)
+
+  const textWidth = measureTimesWidth(line, fontSize, fontRef === '/F1')
+  const remaining = targetWidth - textWidth
+  const spaceCount = (line.match(/ /g) || []).length
+
+  // Only apply Tw justification to non-final lines with multiple words
+  if (!isLastLine && spaceCount > 0 && remaining > 0 && remaining < 55) {
+    const wordSpacing = remaining / spaceCount
+    commands.push(`${wordSpacing.toFixed(3)} Tw (${sanitizePdfText(line)}) Tj 0 Tw`)
+  } else {
+    commands.push(`(${sanitizePdfText(line)}) Tj`)
+  }
+  commands.push('ET')
 }
 
 function extractSubheadingArgs(block: string): string[] {
@@ -103,10 +184,10 @@ export function generateFallbackPdf(latex: string): {
   pdfBuffer: Buffer
   pageCount: number
 } {
-  // 0. Strip all LaTeX comments (% ...) so template annotations never leak into PDF text
+  // 0. Strip LaTeX comments (% ...)
   const cleanLatex = latex.replace(/(^|[^\\])%.*$/gm, '$1')
 
-  // 1. Extract Candidate Name (Clean without \scshape or \Huge)
+  // 1. Extract Candidate Name
   const nameMatch =
     cleanLatex.match(/\\begin\{center\}[\s\S]*?\{\\Huge\s+\\textbf\{([^}]+)\}\}/i) ||
     cleanLatex.match(/\\begin\{center\}[\s\S]*?\\textbf\{\\Huge\s+([^}]+)\}/i) ||
@@ -127,7 +208,6 @@ export function generateFallbackPdf(latex: string): {
     cleanLatex.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/)
   if (emailMatch && emailMatch[1]) contactParts.push(emailMatch[1].trim())
 
-  // LinkedIn link
   const linkedinMatch = cleanLatex.match(/linkedin\.com\/in\/[\w-]+/i)
   if (linkedinMatch) {
     contactParts.push(linkedinMatch[0].trim())
@@ -135,7 +215,6 @@ export function generateFallbackPdf(latex: string): {
     contactParts.push('linkedin.com')
   }
 
-  // GitHub link
   const githubMatch = cleanLatex.match(/github\.com\/[\w-]+/i)
   if (githubMatch) {
     contactParts.push(githubMatch[0].trim())
@@ -156,21 +235,23 @@ export function generateFallbackPdf(latex: string): {
     }
   }
 
-  // 4. Drawing and Layout Engine
+  // 4. Drawing and Layout Engine (Full width layout matching Jake Gutierrez resume)
   const pages: string[] = []
   let commands: string[] = []
-  let y = 754
-  const margin = 36
-  const pageWidth = 612
-  const pageHeight = 792
-  const bottomLimit = 38
+  let y = 756
+  const margin = 36 // 0.5 in
+  const pageWidth = 612 // letter paper 8.5 in
+  const pageHeight = 792 // letter paper 11 in
+  const fullTextWidth = pageWidth - margin * 2 // 540 pt
+  const rightMarginX = pageWidth - margin // 576 pt
+  const bottomLimit = 36
 
   function startNewPage() {
     if (commands.length > 0) {
       pages.push(commands.join('\n'))
     }
     commands = []
-    y = 754
+    y = 756
   }
 
   function checkPageBreak(needed: number) {
@@ -180,21 +261,21 @@ export function generateFallbackPdf(latex: string): {
   }
 
   // Header on Page 1: Centered Candidate Name
-  const nameWidthEst = candidateName.length * 9.2
+  const nameWidthEst = measureTimesWidth(candidateName, 19, true)
   const nameX = Math.max(margin, Math.round((pageWidth - nameWidthEst) / 2))
 
   commands.push('BT')
-  commands.push('/F1 18 Tf')
+  commands.push('/F1 19 Tf')
   commands.push('0 0 0 rg')
   commands.push(`${nameX} ${y} Td`)
   commands.push(`(${sanitizePdfText(candidateName)}) Tj`)
   commands.push('ET')
-  y -= 16
+  y -= 15
 
   // Centered Contact Details Row
   if (contactParts.length > 0) {
     const contactLine = contactParts.join('  |  ')
-    const contactWidthEst = contactLine.length * 4.6
+    const contactWidthEst = measureTimesWidth(contactLine, 8.5, false)
     const contactX = Math.max(margin, Math.round((pageWidth - contactWidthEst) / 2))
 
     commands.push('BT')
@@ -203,7 +284,7 @@ export function generateFallbackPdf(latex: string): {
     commands.push(`${contactX} ${y} Td`)
     commands.push(`(${sanitizePdfText(contactLine)}) Tj`)
     commands.push('ET')
-    y -= 14
+    y -= 13
   }
 
   // Render Each Section
@@ -213,14 +294,14 @@ export function generateFallbackPdf(latex: string): {
     // Section title
     commands.push('BT')
     commands.push('/F1 10.5 Tf')
-    commands.push('0.05 0.05 0.05 rg')
+    commands.push('0 0 0 rg')
     commands.push(`${margin} ${y} Td`)
     commands.push(`(${sanitizePdfText(sec.title.toUpperCase())}) Tj`)
     commands.push('ET')
     y -= 3
 
-    // Section underline divider rule (full text width)
-    commands.push(`0.75 w 0 0 0 RG ${margin} ${y} m ${pageWidth - margin} ${y} l S`)
+    // Full-width section underline divider rule (36 pt to 576 pt)
+    commands.push(`0.75 w 0 0 0 RG ${margin} ${y} m ${rightMarginX} ${y} l S`)
     y -= 10
 
     const lowerTitle = sec.title.toLowerCase()
@@ -231,18 +312,25 @@ export function generateFallbackPdf(latex: string): {
       lowerTitle.includes('about')
     ) {
       const plainText = cleanLatexFormatting(sec.content)
-      const lines = wordWrap(plainText, 94)
-      for (const line of lines) {
+      // Wrap to full 540 pt text width
+      const lines = wrapTextToWidth(plainText, fullTextWidth, 9, false)
+      for (let idx = 0; idx < lines.length; idx++) {
         checkPageBreak(12)
-        commands.push('BT')
-        commands.push('/F2 9 Tf')
-        commands.push('0.15 0.15 0.15 rg')
-        commands.push(`${margin} ${y} Td`)
-        commands.push(`(${sanitizePdfText(line)}) Tj`)
-        commands.push('ET')
+        const isLast = idx === lines.length - 1
+        renderLine(
+          commands,
+          lines[idx]!,
+          margin,
+          y,
+          fullTextWidth,
+          9,
+          '/F2',
+          isLast,
+          '0.1 0.1 0.1 rg'
+        )
         y -= 11.5
       }
-      y -= 5
+      y -= 4
     } else if (
       lowerTitle.includes('experience') ||
       lowerTitle.includes('employment') ||
@@ -254,15 +342,53 @@ export function generateFallbackPdf(latex: string): {
         checkPageBreak(32)
         const args = extractSubheadingArgs(sh)
 
-        // In Jake Gutierrez Resume:
-        // Experience: {Company}{Date Range}{Title}{Location}
-        // Education: {Institution}{Location}{Degree}{Date Range}
         const org = args[0] || ''
         const topEnd = args[1] || ''
-        const roleOrDegree = args[2] || ''
-        const bottomEnd = args[3] || ''
+        let roleOrDegree = args[2] || ''
+        let bottomEnd = args[3] || ''
 
-        // Line 1: Organization (Bold, Left) & TopEnd (Regular, Right)
+        // Collect all bullets inside this subheading
+        const itemRe = /\\resumeItem\{([\s\S]*?)\}/g
+        let im: RegExpExecArray | null
+        const allItems: string[] = []
+        while ((im = itemRe.exec(sh)) !== null) {
+          if (im[1]) {
+            allItems.push(cleanLatexFormatting(im[1]))
+          }
+        }
+
+        // Cleanup: If role/title was mistakenly duplicated as company name
+        // (e.g. Capgemini / Capgemini), recover role from first bullet
+        if (
+          org &&
+          roleOrDegree &&
+          roleOrDegree.trim().toLowerCase() === org.trim().toLowerCase() &&
+          allItems.length > 0
+        ) {
+          const first = allItems[0]!
+          if (
+            /engineer|developer|consultant|intern|lead|manager|analyst|trainee|architect|specialist/i.test(
+              first
+            ) ||
+            first.includes('--')
+          ) {
+            const split = first.split(
+              /\s*--\s*|\s*,\s*(?=[A-Z][a-zA-Z\s]+(?:India|USA|Remote|UK|\b[A-Z]{2}\b))/
+            )
+            if (split.length >= 2) {
+              roleOrDegree = split
+                .slice(0, split.length - 1)
+                .join(' - ')
+                .trim()
+              bottomEnd = split[split.length - 1]?.trim() || bottomEnd
+            } else {
+              roleOrDegree = first.trim()
+            }
+            allItems.shift() // remove the promoted title bullet
+          }
+        }
+
+        // Line 1: Organization (Bold, Left) & TopEnd (Regular, Right-aligned at rightMarginX)
         commands.push('BT')
         commands.push('/F1 9.5 Tf')
         commands.push('0 0 0 rg')
@@ -271,32 +397,32 @@ export function generateFallbackPdf(latex: string): {
         commands.push('ET')
 
         if (topEnd) {
-          const topWidthEst = topEnd.length * 5.2
-          const topX = Math.max(margin + 200, Math.round(pageWidth - margin - topWidthEst))
+          const topWidthEst = measureTimesWidth(topEnd, 8.5, false)
+          const topX = Math.round(rightMarginX - topWidthEst)
           commands.push('BT')
           commands.push('/F2 8.5 Tf')
-          commands.push('0.2 0.2 0.2 rg')
+          commands.push('0.15 0.15 0.15 rg')
           commands.push(`${topX} ${y} Td`)
           commands.push(`(${sanitizePdfText(topEnd)}) Tj`)
           commands.push('ET')
         }
         y -= 11
 
-        // Line 2: Role or Degree (Oblique, Left) & BottomEnd (Oblique/Regular, Right)
+        // Line 2: Role or Degree (Italic, Left) & BottomEnd (Italic, Right-aligned at rightMarginX)
         if (roleOrDegree || bottomEnd) {
           commands.push('BT')
           commands.push('/F3 9 Tf')
-          commands.push('0.15 0.15 0.15 rg')
+          commands.push('0.1 0.1 0.1 rg')
           commands.push(`${margin} ${y} Td`)
           commands.push(`(${sanitizePdfText(roleOrDegree)}) Tj`)
           commands.push('ET')
 
           if (bottomEnd) {
-            const botWidthEst = bottomEnd.length * 5.0
-            const botX = Math.max(margin + 200, Math.round(pageWidth - margin - botWidthEst))
+            const botWidthEst = measureTimesWidth(bottomEnd, 8.5, false)
+            const botX = Math.round(rightMarginX - botWidthEst)
             commands.push('BT')
             commands.push('/F3 8.5 Tf')
-            commands.push('0.25 0.25 0.25 rg')
+            commands.push('0.2 0.2 0.2 rg')
             commands.push(`${botX} ${y} Td`)
             commands.push(`(${sanitizePdfText(bottomEnd)}) Tj`)
             commands.push('ET')
@@ -304,30 +430,53 @@ export function generateFallbackPdf(latex: string): {
           y -= 11
         }
 
-        // Bullets for this entry
-        const itemRe = /\\resumeItem\{([\s\S]*?)\}/g
-        let im: RegExpExecArray | null
-        while ((im = itemRe.exec(sh)) !== null) {
-          if (!im[1]) continue
-          const bulletRaw = cleanLatexFormatting(im[1])
-          const bLines = wordWrap(bulletRaw, 88)
+        // Bullets: Full width (528 pt) with hanging indent and full justification
+        const bulletTextWidth = fullTextWidth - 12 // 528 pt
+        for (const bulletRaw of allItems) {
+          const bLines = wrapTextToWidth(bulletRaw, bulletTextWidth, 8.5, false)
           for (let i = 0; i < bLines.length; i++) {
             const lineText = bLines[i] ?? ''
             checkPageBreak(12)
-            commands.push('BT')
-            commands.push('/F2 8.5 Tf')
-            commands.push('0.15 0.15 0.15 rg')
+            const isLast = i === bLines.length - 1
+
             if (i === 0) {
-              commands.push(`${margin + 4} ${y} Td`)
-              commands.push(`(\\225   ${sanitizePdfText(lineText)}) Tj`)
+              // Draw bullet glyph at margin + 2
+              commands.push('BT')
+              commands.push('/F2 8.5 Tf')
+              commands.push('0.1 0.1 0.1 rg')
+              commands.push(`${margin + 2} ${y} Td`)
+              commands.push(`(\\225) Tj`)
+              commands.push('ET')
+
+              // Draw text line at margin + 12
+              renderLine(
+                commands,
+                lineText,
+                margin + 12,
+                y,
+                bulletTextWidth,
+                8.5,
+                '/F2',
+                isLast,
+                '0.15 0.15 0.15 rg'
+              )
             } else {
-              commands.push(`${margin + 14} ${y} Td`)
-              commands.push(`(${sanitizePdfText(lineText)}) Tj`)
+              // Continuation line indented at margin + 12
+              renderLine(
+                commands,
+                lineText,
+                margin + 12,
+                y,
+                bulletTextWidth,
+                8.5,
+                '/F2',
+                isLast,
+                '0.15 0.15 0.15 rg'
+              )
             }
-            commands.push('ET')
             y -= 11
           }
-          y -= 1.5
+          y -= 1
         }
         y -= 3
       }
@@ -347,8 +496,8 @@ export function generateFallbackPdf(latex: string): {
         commands.push('ET')
 
         if (headerRight) {
-          const rWidth = headerRight.length * 5.2
-          const rx = Math.max(margin + 200, Math.round(pageWidth - margin - rWidth))
+          const rWidth = measureTimesWidth(headerRight, 8.5, false)
+          const rx = Math.round(rightMarginX - rWidth)
           commands.push('BT')
           commands.push('/F3 8.5 Tf')
           commands.push('0.2 0.2 0.2 rg')
@@ -361,55 +510,103 @@ export function generateFallbackPdf(latex: string): {
         // Bullets
         const itemRe = /\\resumeItem\{([\s\S]*?)\}/g
         let im: RegExpExecArray | null
+        const bulletTextWidth = fullTextWidth - 12
         while ((im = itemRe.exec(pb)) !== null) {
           if (!im[1]) continue
           const bulletRaw = cleanLatexFormatting(im[1])
-          const bLines = wordWrap(bulletRaw, 88)
+          const bLines = wrapTextToWidth(bulletRaw, bulletTextWidth, 8.5, false)
           for (let i = 0; i < bLines.length; i++) {
             const lineText = bLines[i] ?? ''
             checkPageBreak(12)
-            commands.push('BT')
-            commands.push('/F2 8.5 Tf')
-            commands.push('0.15 0.15 0.15 rg')
+            const isLast = i === bLines.length - 1
+
             if (i === 0) {
-              commands.push(`${margin + 4} ${y} Td`)
-              commands.push(`(\\225   ${sanitizePdfText(lineText)}) Tj`)
+              commands.push('BT')
+              commands.push('/F2 8.5 Tf')
+              commands.push('0.1 0.1 0.1 rg')
+              commands.push(`${margin + 2} ${y} Td`)
+              commands.push(`(\\225) Tj`)
+              commands.push('ET')
+
+              renderLine(
+                commands,
+                lineText,
+                margin + 12,
+                y,
+                bulletTextWidth,
+                8.5,
+                '/F2',
+                isLast,
+                '0.15 0.15 0.15 rg'
+              )
             } else {
-              commands.push(`${margin + 14} ${y} Td`)
-              commands.push(`(${sanitizePdfText(lineText)}) Tj`)
+              renderLine(
+                commands,
+                lineText,
+                margin + 12,
+                y,
+                bulletTextWidth,
+                8.5,
+                '/F2',
+                isLast,
+                '0.15 0.15 0.15 rg'
+              )
             }
-            commands.push('ET')
             y -= 11
           }
-          y -= 1.5
+          y -= 1
         }
         y -= 3
       }
     } else if (lowerTitle.includes('skill')) {
-      // Skills: each \resumeItem is a category
+      // Skills: each category spans full 528 pt width
       const itemRe = /\\resumeItem\{([\s\S]*?)\}/g
       let im: RegExpExecArray | null
+      const bulletTextWidth = fullTextWidth - 12
       while ((im = itemRe.exec(sec.content)) !== null) {
         if (!im[1]) continue
         const raw = cleanLatexFormatting(im[1])
-        const sLines = wordWrap(raw, 92)
+        const sLines = wrapTextToWidth(raw, bulletTextWidth, 8.5, false)
         for (let i = 0; i < sLines.length; i++) {
           const lineText = sLines[i] ?? ''
           checkPageBreak(12)
-          commands.push('BT')
-          commands.push('/F2 8.5 Tf')
-          commands.push('0.15 0.15 0.15 rg')
+          const isLast = i === sLines.length - 1
+
           if (i === 0) {
-            commands.push(`${margin + 4} ${y} Td`)
-            commands.push(`(\\225   ${sanitizePdfText(lineText)}) Tj`)
+            commands.push('BT')
+            commands.push('/F2 8.5 Tf')
+            commands.push('0.1 0.1 0.1 rg')
+            commands.push(`${margin + 2} ${y} Td`)
+            commands.push(`(\\225) Tj`)
+            commands.push('ET')
+
+            renderLine(
+              commands,
+              lineText,
+              margin + 12,
+              y,
+              bulletTextWidth,
+              8.5,
+              '/F2',
+              isLast,
+              '0.15 0.15 0.15 rg'
+            )
           } else {
-            commands.push(`${margin + 14} ${y} Td`)
-            commands.push(`(${sanitizePdfText(lineText)}) Tj`)
+            renderLine(
+              commands,
+              lineText,
+              margin + 12,
+              y,
+              bulletTextWidth,
+              8.5,
+              '/F2',
+              isLast,
+              '0.15 0.15 0.15 rg'
+            )
           }
-          commands.push('ET')
           y -= 11
         }
-        y -= 1.5
+        y -= 1
       }
       y -= 3
     } else {
@@ -417,45 +614,75 @@ export function generateFallbackPdf(latex: string): {
       const itemRe = /\\resumeItem\{([\s\S]*?)\}/g
       let im: RegExpExecArray | null
       let foundItems = false
+      const bulletTextWidth = fullTextWidth - 12
       while ((im = itemRe.exec(sec.content)) !== null) {
         if (!im[1]) continue
         foundItems = true
         const text = cleanLatexFormatting(im[1])
-        const lines = wordWrap(text, 90)
+        const lines = wrapTextToWidth(text, bulletTextWidth, 8.5, false)
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i] ?? ''
           checkPageBreak(12)
-          commands.push('BT')
-          commands.push('/F2 8.5 Tf')
-          commands.push('0.15 0.15 0.15 rg')
+          const isLast = i === lines.length - 1
+
           if (i === 0) {
-            commands.push(`${margin + 4} ${y} Td`)
-            commands.push(`(\\225   ${sanitizePdfText(line)}) Tj`)
+            commands.push('BT')
+            commands.push('/F2 8.5 Tf')
+            commands.push('0.1 0.1 0.1 rg')
+            commands.push(`${margin + 2} ${y} Td`)
+            commands.push(`(\\225) Tj`)
+            commands.push('ET')
+
+            renderLine(
+              commands,
+              line,
+              margin + 12,
+              y,
+              bulletTextWidth,
+              8.5,
+              '/F2',
+              isLast,
+              '0.15 0.15 0.15 rg'
+            )
           } else {
-            commands.push(`${margin + 14} ${y} Td`)
-            commands.push(`(${sanitizePdfText(line)}) Tj`)
+            renderLine(
+              commands,
+              line,
+              margin + 12,
+              y,
+              bulletTextWidth,
+              8.5,
+              '/F2',
+              isLast,
+              '0.15 0.15 0.15 rg'
+            )
           }
-          commands.push('ET')
           y -= 11
         }
-        y -= 1.5
+        y -= 1
       }
 
       if (!foundItems) {
         const plainText = cleanLatexFormatting(sec.content)
-        const lines = wordWrap(plainText, 94)
-        for (const line of lines) {
+        const lines = wrapTextToWidth(plainText, fullTextWidth, 8.5, false)
+        for (let idx = 0; idx < lines.length; idx++) {
           checkPageBreak(12)
-          commands.push('BT')
-          commands.push('/F2 8.5 Tf')
-          commands.push('0.15 0.15 0.15 rg')
-          commands.push(`${margin} ${y} Td`)
-          commands.push(`(${sanitizePdfText(line)}) Tj`)
-          commands.push('ET')
-          y -= 11.5
+          const isLast = idx === lines.length - 1
+          renderLine(
+            commands,
+            lines[idx]!,
+            margin,
+            y,
+            fullTextWidth,
+            8.5,
+            '/F2',
+            isLast,
+            '0.15 0.15 0.15 rg'
+          )
+          y -= 11
         }
       }
-      y -= 4
+      y -= 3
     }
   }
 

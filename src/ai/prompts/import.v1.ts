@@ -468,7 +468,29 @@ export function heuristicResumeParser(rawText: string): ResumeImportParsedData {
         }
       } else if (isBullet && currentRole) {
         const text = line.replace(/^[-*•·–]\s*/, '').trim()
-        if (text) currentRole.bullets.push({ id: uuidv4(), text })
+        // If title was defaulted to company name, check if first bullet is actually the job title
+        if (
+          currentRole.title === currentRole.company &&
+          (/engineer|developer|consultant|intern|lead|manager|analyst|trainee|architect|specialist/i.test(
+            text
+          ) ||
+            text.includes('--'))
+        ) {
+          const split = text.split(
+            /\s*--\s*|\s*,\s*(?=[A-Z][a-zA-Z\s]+(?:India|USA|Remote|UK|\b[A-Z]{2}\b))/
+          )
+          if (split.length >= 2) {
+            currentRole.title = split
+              .slice(0, split.length - 1)
+              .join(' - ')
+              .trim()
+            currentRole.location = split[split.length - 1]?.trim() || currentRole.location
+          } else {
+            currentRole.title = text
+          }
+        } else if (text) {
+          currentRole.bullets.push({ id: uuidv4(), text })
+        }
       } else if (currentRole && line.length > 20) {
         currentRole.bullets.push({ id: uuidv4(), text: line })
       }
