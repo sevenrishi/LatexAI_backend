@@ -34,7 +34,7 @@ const createGenerationSchema = z
     jobUrl: z.string().url('A valid URL is required').optional(),
     templateId: z.string().optional(),
     targetPageCount: z.number().int().min(1).max(3).optional().default(1),
-    sourceGenerationId: z.string().uuid().optional(),
+    sourceGenerationId: z.string().optional(),
   })
   .refine((data) => data.jobDescription || data.jobText || data.jobUrl || data.sourceGenerationId, {
     message: 'Either jobDescription, jobUrl, or sourceGenerationId must be provided.',

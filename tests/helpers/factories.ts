@@ -52,7 +52,7 @@ export function createMockTemplate(overrides: Record<string, unknown> = {}) {
 }
 
 export function createMockGeneration(overrides: Record<string, unknown> = {}) {
-  const id = (overrides.id as string) || uuidv4()
+  const id = (overrides.id as string) || `res-${uuidv4().replace(/-/g, '').slice(0, 16)}`
   return {
     id,
     user_id: (overrides.user_id as string) || uuidv4(),
