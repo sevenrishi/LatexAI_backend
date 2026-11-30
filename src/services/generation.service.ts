@@ -406,7 +406,7 @@ export class GenerationService {
       }
     }
 
-    const generationId = uuidv4()
+    const generationId = `res-${uuidv4().replace(/-/g, '').slice(0, 16)}`
     const now = new Date().toISOString()
 
     const generationRecord: GenerationRecord = {

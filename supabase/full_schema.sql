@@ -672,10 +672,10 @@ CREATE POLICY "Authenticated users can delete their own generated files"
 
 -- 1. Generations Table
 CREATE TABLE IF NOT EXISTS public.generations (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  id text PRIMARY KEY,
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   template_id text REFERENCES public.templates(id) ON DELETE SET NULL,
-  source_generation_id uuid REFERENCES public.generations(id) ON DELETE SET NULL,
+  source_generation_id text REFERENCES public.generations(id) ON DELETE SET NULL,
   status text NOT NULL DEFAULT 'queued',
   progress integer NOT NULL DEFAULT 0,
   current_stage text NOT NULL DEFAULT 'queued',
@@ -720,7 +720,7 @@ CREATE TRIGGER set_generations_updated_at
 -- 2. Compile Attempts Table
 CREATE TABLE IF NOT EXISTS public.compile_attempts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  generation_id uuid NOT NULL REFERENCES public.generations(id) ON DELETE CASCADE,
+  generation_id text NOT NULL REFERENCES public.generations(id) ON DELETE CASCADE,
   attempt_number integer NOT NULL DEFAULT 1,
   status text NOT NULL DEFAULT 'failed',
   latex_code text NOT NULL,
@@ -752,7 +752,7 @@ GRANT ALL ON public.compile_attempts TO authenticated, service_role;
 CREATE TABLE IF NOT EXISTS public.ai_usage (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
-  generation_id uuid REFERENCES public.generations(id) ON DELETE SET NULL,
+  generation_id text REFERENCES public.generations(id) ON DELETE SET NULL,
   call_type text NOT NULL,
   model text NOT NULL,
   prompt_tokens integer NOT NULL DEFAULT 0,
