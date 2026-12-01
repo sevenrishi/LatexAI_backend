@@ -175,6 +175,54 @@ function extractSubheadingArgs(block: string): string[] {
   return args
 }
 
+/**
+ * Extracts all `\resumeItem{...}` contents from a LaTeX block using brace-depth
+ * matching so nested commands like `\textbf{...}` or `\href{...}{...}` do not
+ * prematurely terminate the match.
+ */
+function extractResumeItems(block: string): string[] {
+  const items: string[] = []
+  const markerRe = /\\resumeItem\s*\{/g
+  let match: RegExpExecArray | null
+
+  while ((match = markerRe.exec(block)) !== null) {
+    let depth = 1
+    let i = match.index + match[0].length
+    let content = ''
+
+    while (i < block.length && depth > 0) {
+      const ch = block[i]!
+      if (ch === '\\' && i + 1 < block.length) {
+        const next = block[i + 1]!
+        if (next === '{' || next === '}') {
+          content += ch + next
+          i += 2
+          continue
+        }
+      }
+      if (ch === '{') {
+        depth++
+        content += ch
+      } else if (ch === '}') {
+        depth--
+        if (depth > 0) {
+          content += ch
+        }
+      } else {
+        content += ch
+      }
+      i++
+    }
+
+    if (depth === 0 && content.trim()) {
+      items.push(cleanLatexFormatting(content))
+    }
+    markerRe.lastIndex = i
+  }
+
+  return items
+}
+
 interface ParsedSection {
   title: string
   content: string
@@ -348,14 +396,7 @@ export function generateFallbackPdf(latex: string): {
         let bottomEnd = args[3] || ''
 
         // Collect all bullets inside this subheading
-        const itemRe = /\\resumeItem\{([\s\S]*?)\}/g
-        let im: RegExpExecArray | null
-        const allItems: string[] = []
-        while ((im = itemRe.exec(sh)) !== null) {
-          if (im[1]) {
-            allItems.push(cleanLatexFormatting(im[1]))
-          }
-        }
+        const allItems = extractResumeItems(sh)
 
         // Cleanup: If role/title was mistakenly duplicated as company name
         // (e.g. Capgemini / Capgemini), recover role from first bullet
@@ -508,12 +549,8 @@ export function generateFallbackPdf(latex: string): {
         y -= 11
 
         // Bullets
-        const itemRe = /\\resumeItem\{([\s\S]*?)\}/g
-        let im: RegExpExecArray | null
         const bulletTextWidth = fullTextWidth - 12
-        while ((im = itemRe.exec(pb)) !== null) {
-          if (!im[1]) continue
-          const bulletRaw = cleanLatexFormatting(im[1])
+        for (const bulletRaw of extractResumeItems(pb)) {
           const bLines = wrapTextToWidth(bulletRaw, bulletTextWidth, 8.5, false)
           for (let i = 0; i < bLines.length; i++) {
             const lineText = bLines[i] ?? ''
@@ -560,12 +597,8 @@ export function generateFallbackPdf(latex: string): {
       }
     } else if (lowerTitle.includes('skill')) {
       // Skills: each category spans full 528 pt width
-      const itemRe = /\\resumeItem\{([\s\S]*?)\}/g
-      let im: RegExpExecArray | null
       const bulletTextWidth = fullTextWidth - 12
-      while ((im = itemRe.exec(sec.content)) !== null) {
-        if (!im[1]) continue
-        const raw = cleanLatexFormatting(im[1])
+      for (const raw of extractResumeItems(sec.content)) {
         const sLines = wrapTextToWidth(raw, bulletTextWidth, 8.5, false)
         for (let i = 0; i < sLines.length; i++) {
           const lineText = sLines[i] ?? ''
@@ -611,14 +644,10 @@ export function generateFallbackPdf(latex: string): {
       y -= 3
     } else {
       // General sections (Achievements, Certifications, etc.)
-      const itemRe = /\\resumeItem\{([\s\S]*?)\}/g
-      let im: RegExpExecArray | null
-      let foundItems = false
+      const generalItems = extractResumeItems(sec.content)
+      const foundItems = generalItems.length > 0
       const bulletTextWidth = fullTextWidth - 12
-      while ((im = itemRe.exec(sec.content)) !== null) {
-        if (!im[1]) continue
-        foundItems = true
-        const text = cleanLatexFormatting(im[1])
+      for (const text of generalItems) {
         const lines = wrapTextToWidth(text, bulletTextWidth, 8.5, false)
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i] ?? ''
