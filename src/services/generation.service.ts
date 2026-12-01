@@ -651,17 +651,24 @@ export class GenerationService {
         keywordsMatched,
         keywordsMissing,
         formatWarnings,
-        breakdown: {
-          skillsScore:
-            (rawAts.breakdown as any)?.skillsScore ?? (rawAts.breakdown as any)?.keywordScore ?? 75,
-          experienceScore:
-            (rawAts.breakdown as any)?.experienceScore ??
-            (rawAts.breakdown as any)?.sectionScore ??
-            70,
-          educationScore: (rawAts.breakdown as any)?.educationScore ?? 80,
-          formatScore: (rawAts.breakdown as any)?.formatScore ?? 90,
-          ...((rawAts.breakdown as Record<string, unknown>) || {}),
-        },
+        breakdown: (() => {
+          const b = (rawAts.breakdown as Record<string, any>) || {}
+          const skills = b.skillsMatch ?? b.skillsScore ?? b.keywordScore ?? 75
+          const experience = b.experienceRelevance ?? b.experienceScore ?? b.sectionScore ?? 70
+          const education = b.educationMatch ?? b.educationScore ?? 80
+          const format = b.formatCompliance ?? b.formatScore ?? 90
+          return {
+            ...b,
+            skillsScore: skills,
+            experienceScore: experience,
+            educationScore: education,
+            formatScore: format,
+            skillsMatch: skills,
+            experienceRelevance: experience,
+            educationMatch: education,
+            formatCompliance: format,
+          }
+        })(),
         checks: {
           marginsValid: true,
           singleColumn: true,
