@@ -232,41 +232,48 @@ export function generateFallbackPdf(latex: string): {
   pdfBuffer: Buffer
   pageCount: number
 } {
-  // 0. Strip LaTeX comments (% ...)
+  // 0. Strip LaTeX comments (% ...) and isolate document body (ignore preamble \newcommand macros)
   const cleanLatex = latex.replace(/(^|[^\\])%.*$/gm, '$1')
+  const docStartIdx = cleanLatex.indexOf('\\begin{document}')
+  const bodyLatex = docStartIdx !== -1 ? cleanLatex.slice(docStartIdx) : cleanLatex
 
-  // 1. Extract Candidate Name
+  // 1. Extract Candidate Name from document body
   const nameMatch =
-    cleanLatex.match(/\\begin\{center\}[\s\S]*?\{\\Huge\s+\\textbf\{([^}]+)\}\}/i) ||
-    cleanLatex.match(/\\begin\{center\}[\s\S]*?\\textbf\{\\Huge\s+([^}]+)\}/i) ||
-    cleanLatex.match(/\{\\Huge\s+\\textbf\{([^}]+)\}\}/i) ||
-    cleanLatex.match(/\\textbf\{\\Huge\s+([^}]+)\}/i) ||
-    cleanLatex.match(/\{\\Huge\s+([^}]+)\}/i) ||
-    cleanLatex.match(/\\textbf\{([^}]+)\}/i)
+    bodyLatex.match(
+      /\\begin\{center\}[\s\S]*?\{\\Huge\s+(?:\\scshape\s+)?\\textbf\{([^}]+)\}\}/i
+    ) ||
+    bodyLatex.match(/\\begin\{center\}[\s\S]*?\\textbf\{\\Huge\s+(?:\\scshape\s+)?([^}]+)\}/i) ||
+    bodyLatex.match(
+      /\{\\(?:Huge|LARGE|Large)\s+(?:\\bfseries\s+|\\scshape\s+)*\\textbf\{([^}]+)\}\}/i
+    ) ||
+    bodyLatex.match(/\{\\(?:Huge|LARGE|Large)\s+\\bfseries\s+([^}\\]+)\}/i) ||
+    bodyLatex.match(/\\textbf\{\\(?:Huge|LARGE|Large)\s+(?:\\scshape\s+)?([^}]+)\}/i) ||
+    bodyLatex.match(/\{\\(?:Huge|LARGE|Large)\s+([^}\\]+)\}/i) ||
+    bodyLatex.match(/\\textbf\{([^}]+)\}/i)
   const rawCandidateName = nameMatch && nameMatch[1] ? nameMatch[1] : 'Resume'
   const candidateName = cleanLatexFormatting(rawCandidateName)
 
   // 2. Extract Contact and Social Links
   const contactParts: string[] = []
-  const phoneMatch = cleanLatex.match(/\+?\d{1,4}[-.\s]?\(?\d{2,4}\)?[-.\s]?\d{3}[-.\s]?\d{4}/)
+  const phoneMatch = bodyLatex.match(/\+?\d{1,4}[-.\s]?\(?\d{2,4}\)?[-.\s]?\d{3}[-.\s]?\d{4}/)
   if (phoneMatch) contactParts.push(phoneMatch[0].trim())
 
   const emailMatch =
-    cleanLatex.match(/mailto:([^}]+)/) ||
-    cleanLatex.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/)
+    bodyLatex.match(/mailto:([^}]+)/) ||
+    bodyLatex.match(/([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/)
   if (emailMatch && emailMatch[1]) contactParts.push(emailMatch[1].trim())
 
-  const linkedinMatch = cleanLatex.match(/linkedin\.com\/in\/[\w-]+/i)
+  const linkedinMatch = bodyLatex.match(/linkedin\.com\/in\/[\w-]+/i)
   if (linkedinMatch) {
     contactParts.push(linkedinMatch[0].trim())
-  } else if (cleanLatex.includes('linkedin.com')) {
+  } else if (bodyLatex.includes('linkedin.com')) {
     contactParts.push('linkedin.com')
   }
 
-  const githubMatch = cleanLatex.match(/github\.com\/[\w-]+/i)
+  const githubMatch = bodyLatex.match(/github\.com\/[\w-]+/i)
   if (githubMatch) {
     contactParts.push(githubMatch[0].trim())
-  } else if (cleanLatex.includes('github.com')) {
+  } else if (bodyLatex.includes('github.com')) {
     contactParts.push('github.com')
   }
 
@@ -274,7 +281,7 @@ export function generateFallbackPdf(latex: string): {
   const sections: ParsedSection[] = []
   const sectionRegex = /\\section\{([^}]+)\}([\s\S]*?)(?=\\section\{|\\end\{document\}|$)/gi
   let secMatch: RegExpExecArray | null
-  while ((secMatch = sectionRegex.exec(cleanLatex)) !== null) {
+  while ((secMatch = sectionRegex.exec(bodyLatex)) !== null) {
     if (secMatch[1] && secMatch[2]) {
       sections.push({
         title: cleanLatexFormatting(secMatch[1]).trim(),
