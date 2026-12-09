@@ -16,6 +16,13 @@ import { adaptProfileForRendering, SAMPLE_PROFILE } from '../src/latex/dataAdapt
 import { renderTemplate } from '../src/latex/templateRenderer.js'
 import { DEFAULT_SWE_LATEX_CODE } from '../src/latex/templates/defaultSwe.js'
 import { MINIMAL_TECH_LATEX_CODE } from '../src/latex/templates/minimalTech.js'
+import { HARVARD_CLASSIC_LATEX_CODE } from '../src/latex/templates/harvardClassic.js'
+import { WSO_FINANCE_LATEX_CODE } from '../src/latex/templates/wsoFinance.js'
+import { ACADEMIC_CV_LATEX_CODE } from '../src/latex/templates/academicCv.js'
+import { AWESOME_MODERN_LATEX_CODE } from '../src/latex/templates/awesomeModern.js'
+import { DEEDY_COMPACT_LATEX_CODE } from '../src/latex/templates/deedyCompact.js'
+import { EXECUTIVE_LEAD_LATEX_CODE } from '../src/latex/templates/executiveLead.js'
+import { lintTemplate } from '../src/latex/linter.js'
 import { extractPlaceholders } from '../src/latex/placeholders.js'
 
 describe('Template Rendering & Data Adapter (BE-3.15 - BE-3.18)', () => {
@@ -156,6 +163,25 @@ describe('Template Rendering & Data Adapter (BE-3.15 - BE-3.18)', () => {
 
       const remainingPlaceholders = extractPlaceholders(rendered)
       expect(remainingPlaceholders).toEqual([])
+    })
+
+    it.each([
+      ['Harvard Classic', HARVARD_CLASSIC_LATEX_CODE],
+      ['WSO Finance', WSO_FINANCE_LATEX_CODE],
+      ['Academic CV', ACADEMIC_CV_LATEX_CODE],
+      ['Awesome Modern', AWESOME_MODERN_LATEX_CODE],
+      ['Deedy Compact', DEEDY_COMPACT_LATEX_CODE],
+      ['Executive Lead', EXECUTIVE_LEAD_LATEX_CODE],
+    ])('lints and renders %s template cleanly with zero remaining placeholders', (_name, latex) => {
+      const lint = lintTemplate(latex)
+      expect(lint.valid).toBe(true)
+      expect(lint.errors).toEqual([])
+
+      const rendered = renderTemplate(latex, SAMPLE_PROFILE)
+      expect(rendered).toContain(SAMPLE_PROFILE.fullName)
+      expect(rendered).toContain('\\resumeSubheading')
+      expect(rendered).toContain('\\resumeItem')
+      expect(extractPlaceholders(rendered)).toEqual([])
     })
   })
 })

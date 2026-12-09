@@ -30,6 +30,42 @@ import {
   MINIMAL_TECH_TEMPLATE_NAME,
   MINIMAL_TECH_TEMPLATE_DESCRIPTION,
 } from '../latex/templates/minimalTech.js'
+import {
+  HARVARD_CLASSIC_LATEX_CODE,
+  HARVARD_CLASSIC_TEMPLATE_ID,
+  HARVARD_CLASSIC_TEMPLATE_NAME,
+  HARVARD_CLASSIC_TEMPLATE_DESCRIPTION,
+} from '../latex/templates/harvardClassic.js'
+import {
+  WSO_FINANCE_LATEX_CODE,
+  WSO_FINANCE_TEMPLATE_ID,
+  WSO_FINANCE_TEMPLATE_NAME,
+  WSO_FINANCE_TEMPLATE_DESCRIPTION,
+} from '../latex/templates/wsoFinance.js'
+import {
+  ACADEMIC_CV_LATEX_CODE,
+  ACADEMIC_CV_TEMPLATE_ID,
+  ACADEMIC_CV_TEMPLATE_NAME,
+  ACADEMIC_CV_TEMPLATE_DESCRIPTION,
+} from '../latex/templates/academicCv.js'
+import {
+  AWESOME_MODERN_LATEX_CODE,
+  AWESOME_MODERN_TEMPLATE_ID,
+  AWESOME_MODERN_TEMPLATE_NAME,
+  AWESOME_MODERN_TEMPLATE_DESCRIPTION,
+} from '../latex/templates/awesomeModern.js'
+import {
+  DEEDY_COMPACT_LATEX_CODE,
+  DEEDY_COMPACT_TEMPLATE_ID,
+  DEEDY_COMPACT_TEMPLATE_NAME,
+  DEEDY_COMPACT_TEMPLATE_DESCRIPTION,
+} from '../latex/templates/deedyCompact.js'
+import {
+  EXECUTIVE_LEAD_LATEX_CODE,
+  EXECUTIVE_LEAD_TEMPLATE_ID,
+  EXECUTIVE_LEAD_TEMPLATE_NAME,
+  EXECUTIVE_LEAD_TEMPLATE_DESCRIPTION,
+} from '../latex/templates/executiveLead.js'
 
 export interface TemplateRecord {
   id: string
@@ -95,6 +131,78 @@ function initMockTemplates() {
       description: MINIMAL_TECH_TEMPLATE_DESCRIPTION,
       category: 'engineering',
       latex_code: MINIMAL_TECH_LATEX_CODE,
+      is_system: true,
+      thumbnail_url: null,
+      created_at: now,
+      updated_at: now,
+    })
+    mockTemplates.set(HARVARD_CLASSIC_TEMPLATE_ID, {
+      id: HARVARD_CLASSIC_TEMPLATE_ID,
+      user_id: null,
+      name: HARVARD_CLASSIC_TEMPLATE_NAME,
+      description: HARVARD_CLASSIC_TEMPLATE_DESCRIPTION,
+      category: 'corporate',
+      latex_code: HARVARD_CLASSIC_LATEX_CODE,
+      is_system: true,
+      thumbnail_url: null,
+      created_at: now,
+      updated_at: now,
+    })
+    mockTemplates.set(WSO_FINANCE_TEMPLATE_ID, {
+      id: WSO_FINANCE_TEMPLATE_ID,
+      user_id: null,
+      name: WSO_FINANCE_TEMPLATE_NAME,
+      description: WSO_FINANCE_TEMPLATE_DESCRIPTION,
+      category: 'finance',
+      latex_code: WSO_FINANCE_LATEX_CODE,
+      is_system: true,
+      thumbnail_url: null,
+      created_at: now,
+      updated_at: now,
+    })
+    mockTemplates.set(ACADEMIC_CV_TEMPLATE_ID, {
+      id: ACADEMIC_CV_TEMPLATE_ID,
+      user_id: null,
+      name: ACADEMIC_CV_TEMPLATE_NAME,
+      description: ACADEMIC_CV_TEMPLATE_DESCRIPTION,
+      category: 'research',
+      latex_code: ACADEMIC_CV_LATEX_CODE,
+      is_system: true,
+      thumbnail_url: null,
+      created_at: now,
+      updated_at: now,
+    })
+    mockTemplates.set(AWESOME_MODERN_TEMPLATE_ID, {
+      id: AWESOME_MODERN_TEMPLATE_ID,
+      user_id: null,
+      name: AWESOME_MODERN_TEMPLATE_NAME,
+      description: AWESOME_MODERN_TEMPLATE_DESCRIPTION,
+      category: 'engineering',
+      latex_code: AWESOME_MODERN_LATEX_CODE,
+      is_system: true,
+      thumbnail_url: null,
+      created_at: now,
+      updated_at: now,
+    })
+    mockTemplates.set(DEEDY_COMPACT_TEMPLATE_ID, {
+      id: DEEDY_COMPACT_TEMPLATE_ID,
+      user_id: null,
+      name: DEEDY_COMPACT_TEMPLATE_NAME,
+      description: DEEDY_COMPACT_TEMPLATE_DESCRIPTION,
+      category: 'engineering',
+      latex_code: DEEDY_COMPACT_LATEX_CODE,
+      is_system: true,
+      thumbnail_url: null,
+      created_at: now,
+      updated_at: now,
+    })
+    mockTemplates.set(EXECUTIVE_LEAD_TEMPLATE_ID, {
+      id: EXECUTIVE_LEAD_TEMPLATE_ID,
+      user_id: null,
+      name: EXECUTIVE_LEAD_TEMPLATE_NAME,
+      description: EXECUTIVE_LEAD_TEMPLATE_DESCRIPTION,
+      category: 'executive',
+      latex_code: EXECUTIVE_LEAD_LATEX_CODE,
       is_system: true,
       thumbnail_url: null,
       created_at: now,
