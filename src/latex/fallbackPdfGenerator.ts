@@ -228,6 +228,31 @@ interface ParsedSection {
   content: string
 }
 
+function extractCandidateName(bodyLatex: string): string {
+  // Restrict name search to the document header (before the first \section)
+  // so project titles or company names in \textbf{} are never mistaken for the candidate's name.
+  const firstSecIdx = bodyLatex.search(/\\section\*?\{/)
+  const headerLatex = firstSecIdx !== -1 ? bodyLatex.slice(0, firstSecIdx) : bodyLatex
+
+  const hdr = headerLatex
+    .replace(/\\begin\{(?:center|flushleft)\}|\\end\{(?:center|flushleft)\}/gi, '')
+    .replace(/\\color\{[^}]*\}/g, '')
+
+  const nameMatch =
+    hdr.match(/\\MakeUppercase\{([^}]+)\}/i) ||
+    hdr.match(/\{\\(?:Huge|LARGE|Large|huge)\b[^}]*\\textbf\{([^}]+)\}\s*\}/i) ||
+    hdr.match(
+      /\\textbf\{\\(?:Huge|LARGE|Large|huge)\b(?:\s*\\(?:scshape|sffamily|bfseries))*\s*([^}]+)\}/i
+    ) ||
+    hdr.match(
+      /\{\\(?:Huge|LARGE|Large|huge)\b(?:\s*\\(?:bfseries|scshape|sffamily|rmfamily|itshape))*\s*([^}\n]+)\}/i
+    ) ||
+    hdr.match(/\\textbf\{([^}]+)\}/i)
+
+  const rawCandidateName = nameMatch && nameMatch[1] ? nameMatch[1] : 'Resume'
+  return cleanLatexFormatting(rawCandidateName) || 'Resume'
+}
+
 export function generateFallbackPdf(latex: string): {
   pdfBuffer: Buffer
   pageCount: number
@@ -237,21 +262,8 @@ export function generateFallbackPdf(latex: string): {
   const docStartIdx = cleanLatex.indexOf('\\begin{document}')
   const bodyLatex = docStartIdx !== -1 ? cleanLatex.slice(docStartIdx) : cleanLatex
 
-  // 1. Extract Candidate Name from document body
-  const nameMatch =
-    bodyLatex.match(
-      /\\begin\{center\}[\s\S]*?\{\\Huge\s+(?:\\scshape\s+)?\\textbf\{([^}]+)\}\}/i
-    ) ||
-    bodyLatex.match(/\\begin\{center\}[\s\S]*?\\textbf\{\\Huge\s+(?:\\scshape\s+)?([^}]+)\}/i) ||
-    bodyLatex.match(
-      /\{\\(?:Huge|LARGE|Large)\s+(?:\\bfseries\s+|\\scshape\s+)*\\textbf\{([^}]+)\}\}/i
-    ) ||
-    bodyLatex.match(/\{\\(?:Huge|LARGE|Large)\s+\\bfseries\s+([^}\\]+)\}/i) ||
-    bodyLatex.match(/\\textbf\{\\(?:Huge|LARGE|Large)\s+(?:\\scshape\s+)?([^}]+)\}/i) ||
-    bodyLatex.match(/\{\\(?:Huge|LARGE|Large)\s+([^}\\]+)\}/i) ||
-    bodyLatex.match(/\\textbf\{([^}]+)\}/i)
-  const rawCandidateName = nameMatch && nameMatch[1] ? nameMatch[1] : 'Resume'
-  const candidateName = cleanLatexFormatting(rawCandidateName)
+  // 1. Extract Candidate Name from document header
+  const candidateName = extractCandidateName(bodyLatex)
 
   // 2. Extract Contact and Social Links
   const contactParts: string[] = []
