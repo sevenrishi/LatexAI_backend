@@ -24,6 +24,7 @@ import { DEEDY_COMPACT_LATEX_CODE } from '../src/latex/templates/deedyCompact.js
 import { EXECUTIVE_LEAD_LATEX_CODE } from '../src/latex/templates/executiveLead.js'
 import { lintTemplate } from '../src/latex/linter.js'
 import { extractPlaceholders } from '../src/latex/placeholders.js'
+import { generateFallbackPdf } from '../src/latex/fallbackPdfGenerator.js'
 
 describe('Template Rendering & Data Adapter (BE-3.15 - BE-3.18)', () => {
   describe('Pure Section Renderers (BE-3.15)', () => {
@@ -182,6 +183,34 @@ describe('Template Rendering & Data Adapter (BE-3.15 - BE-3.18)', () => {
       expect(rendered).toContain('\\resumeSubheading')
       expect(rendered).toContain('\\resumeItem')
       expect(extractPlaceholders(rendered)).toEqual([])
+    })
+
+    it.each([
+      ['Default SWE', DEFAULT_SWE_LATEX_CODE],
+      ['Minimal Tech', MINIMAL_TECH_LATEX_CODE],
+      ['Harvard Classic', HARVARD_CLASSIC_LATEX_CODE],
+      ['WSO Finance', WSO_FINANCE_LATEX_CODE],
+      ['Academic CV', ACADEMIC_CV_LATEX_CODE],
+      ['Awesome Modern', AWESOME_MODERN_LATEX_CODE],
+      ['Deedy Compact', DEEDY_COMPACT_LATEX_CODE],
+      ['Executive Lead', EXECUTIVE_LEAD_LATEX_CODE],
+    ])('extracts candidate name (not project title) in fallback PDF for %s', (_name, latex) => {
+      const profile = {
+        ...SAMPLE_PROFILE,
+        fullName: 'Saptarshi Mondal',
+        projects: [
+          {
+            id: 'proj_typingai',
+            title: 'TypingAI -- AI-Powered Touch Typing Platform',
+            techStack: ['React', 'TypeScript'],
+            description: 'AI-powered touch typing trainer.',
+          },
+        ],
+      }
+      const rendered = renderTemplate(latex, profile)
+      const { pdfBuffer } = generateFallbackPdf(rendered)
+      const pdfText = pdfBuffer.toString('latin1')
+      expect(pdfText).toContain('Saptarshi Mondal')
     })
   })
 })

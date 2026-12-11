@@ -10,6 +10,19 @@ export interface RequireAuthOptions {
 
 const secretKey = new TextEncoder().encode(env.SUPABASE_JWT_SECRET)
 
+interface CachedAuthUser {
+  userId: string
+  email: string
+  role: string
+  userMetadata: Record<string, unknown>
+  appMetadata: Record<string, unknown>
+  isEmailVerified: boolean
+  expiresAt: number
+}
+
+const TOKEN_CACHE_TTL_MS = 60_000
+const verifiedTokenCache = new Map<string, CachedAuthUser>()
+
 function createAuthMiddleware(options: RequireAuthOptions) {
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -37,7 +50,10 @@ function createAuthMiddleware(options: RequireAuthOptions) {
         env.SUPABASE_URL.includes('mock') ||
         env.NODE_ENV !== 'production'
 
-      if (isMock && (token === 'mock-demo-access-token-latexai' || token.startsWith('mock-demo-'))) {
+      if (
+        isMock &&
+        (token === 'mock-demo-access-token-latexai' || token.startsWith('mock-demo-'))
+      ) {
         req.user = {
           id: 'usr_demo_456',
           email: 'demo@latexai.dev',
@@ -79,25 +95,50 @@ function createAuthMiddleware(options: RequireAuthOptions) {
           )
         }
 
-        // Fallback: Verify with Supabase Auth API
-        try {
-          const { data, error } = await supabaseAdmin.auth.getUser(token)
-          if (!error && data?.user) {
-            const u = data.user
-            userId = u.id
-            email = u.email || ''
-            role = u.role || 'authenticated'
-            userMetadata = (u.user_metadata as Record<string, unknown>) || {}
-            appMetadata = (u.app_metadata as Record<string, unknown>) || {}
-            isEmailVerified =
-              Boolean(u.email_confirmed_at) ||
-              Boolean(u.confirmed_at) ||
-              userMetadata.email_verified === true ||
-              userMetadata.emailVerified === true
-            verifiedSuccessfully = true
+        // Fallback: Verify with Supabase Auth API (with short in-memory TTL cache)
+        const cached = verifiedTokenCache.get(token)
+        if (cached && cached.expiresAt > Date.now()) {
+          userId = cached.userId
+          email = cached.email
+          role = cached.role
+          userMetadata = cached.userMetadata
+          appMetadata = cached.appMetadata
+          isEmailVerified = cached.isEmailVerified
+          verifiedSuccessfully = true
+        } else {
+          if (cached) verifiedTokenCache.delete(token)
+          try {
+            const { data, error } = await supabaseAdmin.auth.getUser(token)
+            if (!error && data?.user) {
+              const u = data.user
+              userId = u.id
+              email = u.email || ''
+              role = u.role || 'authenticated'
+              userMetadata = (u.user_metadata as Record<string, unknown>) || {}
+              appMetadata = (u.app_metadata as Record<string, unknown>) || {}
+              isEmailVerified =
+                Boolean(u.email_confirmed_at) ||
+                Boolean(u.confirmed_at) ||
+                userMetadata.email_verified === true ||
+                userMetadata.emailVerified === true
+              verifiedSuccessfully = true
+
+              if (verifiedTokenCache.size > 500) {
+                verifiedTokenCache.clear()
+              }
+              verifiedTokenCache.set(token, {
+                userId,
+                email,
+                role,
+                userMetadata,
+                appMetadata,
+                isEmailVerified,
+                expiresAt: Date.now() + TOKEN_CACHE_TTL_MS,
+              })
+            }
+          } catch {
+            // Both local and Supabase Auth verification failed
           }
-        } catch {
-          // Both local and Supabase Auth verification failed
         }
       }
 

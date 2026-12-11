@@ -411,19 +411,9 @@ export class ProfileService {
     }
 
     try {
-      // 1. Fetch root profile
-      const { data: profile, error: profileError } = await supabaseAdmin
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .single()
-
-      if (profileError) {
-        throw profileError
-      }
-
-      // 2. Fetch sections in parallel
-      const [expRes, eduRes, skillRes, certRes, projRes] = await Promise.all([
+      // Fetch root profile and all 5 sections in a single parallel batch
+      const [profileRes, expRes, eduRes, skillRes, certRes, projRes] = await Promise.all([
+        supabaseAdmin.from('profiles').select('*').eq('id', userId).single(),
         supabaseAdmin
           .from('profile_experience')
           .select('*')
@@ -450,6 +440,11 @@ export class ProfileService {
           .eq('user_id', userId)
           .order('sort_order', { ascending: true }),
       ])
+
+      if (profileRes.error) {
+        throw profileRes.error
+      }
+      const profile = profileRes.data
 
       // Deduplicate each section defensively and track duplicate IDs for background cleanup
       const seenExp = new Set<string>()
